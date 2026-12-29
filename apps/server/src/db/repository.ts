@@ -2,7 +2,7 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import {
   AgentContext, DEFAULT_SETTINGS, TERMINAL_RUN, TERMINAL_TASK, parsePayload,
   type Agent, type ApprovalDecision, type ApprovalKind, type ArtifactRef, type CheckResult, type Checks, type Connection, type Department,
-  type EventType, type Finding, type OrcaEvent, type Project, type QualityReport, type Role, type RunStatus, type RunSummary, type Settings, type TaskStatus, type Tier,
+  type EventType, type Finding, type Method, type OrcaEvent, type Project, type QualityReport, type Role, type RunStatus, type RunSummary, type Settings, type TaskStatus, type Tier,
 } from '@orca/shared';
 
 export interface RunRow {
@@ -38,6 +38,7 @@ export interface QualityState {
 }
 export interface TaskPacket {
   title: string; goal: string; context: string; acceptanceCriteria: string[]; fileScope: string[]; dependsOn: string[]; complexity: number;
+  sprint?: number | undefined;
   /** Kalite düzeltmesiyse bulguyu gönderen ajan. */
   fix?: string;
   /** Orkestratörün veya yöneticinin seçtiği seviye. */
@@ -94,13 +95,13 @@ export class Repository {
     return this.#all('SELECT * FROM projects ORDER BY opened_at IS NULL, opened_at, rowid').map((r) => this.#project(r));
   }
   #project(r: Row) {
-    return { id: r.id, name: r.name, path: r.path ?? '', open: r.opened_at !== null, sample: r.sample === 1, autoTeam: r.auto_team === 1, budgetUsd: r.budget_usd } as Project;
+    return { id: r.id, name: r.name, path: r.path ?? '', open: r.opened_at !== null, sample: r.sample === 1, autoTeam: r.auto_team === 1, budgetUsd: r.budget_usd, method: r.method, wipLimit: r.wip_limit } as Project;
   }
   project(id: string) {
     const r = this.#get('SELECT * FROM projects WHERE id = ?', id);
     return r && this.#project(r);
   }
-  insertProject(p: Omit<Project, 'open' | 'autoTeam' | 'budgetUsd'>) {
+  insertProject(p: Pick<Project, 'id' | 'name' | 'path' | 'sample'>) {
     this.#run('INSERT INTO projects (id, name, path, sample) VALUES (?, ?, ?, ?)', p.id, p.name, p.path, Number(p.sample));
   }
   setSampleProject(id: string, path: string) {
@@ -111,6 +112,12 @@ export class Repository {
   }
   setBudget(id: string, usd: number | null) {
     this.#run('UPDATE projects SET budget_usd = ? WHERE id = ?', usd, id);
+  }
+  setMethod(id: string, method: Method) {
+    this.#run('UPDATE projects SET method = ? WHERE id = ?', method, id);
+  }
+  setWipLimit(id: string, limit: number) {
+    this.#run('UPDATE projects SET wip_limit = ? WHERE id = ?', limit, id);
   }
   checks(projectId: string) {
     const value = this.#get('SELECT checks FROM projects WHERE id = ?', projectId)?.checks;
@@ -306,6 +313,16 @@ export class Repository {
            / (SELECT COUNT(*) FROM tasks t WHERE t.run_id = r.id) AS tokens
        FROM (SELECT id FROM runs WHERE mode = 'agent' AND status = 'completed' ORDER BY created_at DESC LIMIT 20) r
        JOIN events e ON e.run_id = r.id AND e.type = 'session.usage' GROUP BY r.id ORDER BY tokens`).map((r) => r.tokens as number);
+  }
+  /** Son gerçek işlerde biten görevlerin karmaşıklık puanı başına süresi (ms), küçükten büyüğe. Bölünen görevler sayılmaz. */
+  msPerPoint() {
+    return this.#all(
+      `SELECT (julianday(MIN(CASE WHEN json_extract(e.payload, '$.to') = 'reviewing' THEN e.ts END))
+           - julianday(MIN(CASE WHEN json_extract(e.payload, '$.to') = 'running' THEN e.ts END))) * 86400000 / json_extract(t.packet, '$.complexity') AS ms
+       FROM (SELECT id FROM runs WHERE mode = 'agent' ORDER BY created_at DESC LIMIT 10) r
+       JOIN events e ON e.run_id = r.id AND e.type = 'task.status_changed'
+       JOIN tasks t ON t.id = e.task_id AND t.status = 'done' AND NOT EXISTS (SELECT 1 FROM tasks c WHERE c.parent_id = t.id)
+       GROUP BY t.id HAVING ms > 0 ORDER BY ms`).map((r) => r.ms as number);
   }
   setRunStatus(id: string, status: RunStatus, pausedFrom: RunStatus | null = null) {
     this.#run('UPDATE runs SET status = ?, paused_from = ? WHERE id = ?', status, pausedFrom, id);

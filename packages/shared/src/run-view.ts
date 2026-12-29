@@ -10,6 +10,8 @@ export interface TaskView extends EventPayload<'task.created'> {
   status: TaskStatus;
   startedAt: string | null;
   endedAt: string | null;
+  plannedStart?: string;
+  plannedEnd?: string;
 }
 export interface HandoffView extends HandoffPayload { eventId: string; ts: string; taskId: string | null }
 export interface MessageView { id: string; agentId: string | null; author: 'user' | 'orchestrator'; content: string }
@@ -35,6 +37,8 @@ export interface RunView {
   /** Son işte yapay zekânın değiştirdiği dosyalar. */
   aiFiles: Record<string, string>;
   usage: Record<string, { input: number; output: number; cost: number }>;
+  /** Takvimin dayandığı geçmiş görev sayısı. Takvim yoksa null. */
+  scheduleSamples: number | null;
   approvals: ApprovalView[];
   quality: QualityReport | null;
   messages: MessageView[];
@@ -47,7 +51,7 @@ export interface RunView {
 }
 
 export const emptyRunView = (): RunView => ({
-  run: null, tasks: {}, activity: {}, models: {}, sessionModels: {}, busy: {}, silent: {}, orgSeq: 0, work: {}, aiFiles: {}, usage: {}, approvals: [], quality: null, messages: [],
+  run: null, tasks: {}, activity: {}, models: {}, sessionModels: {}, busy: {}, silent: {}, orgSeq: 0, work: {}, aiFiles: {}, usage: {}, scheduleSamples: null, approvals: [], quality: null, messages: [],
   handoffs: [], contexts: {}, log: [], lastSeq: 0, lastTs: null,
 });
 
@@ -91,6 +95,13 @@ export function applyEvent(view: RunView, e: OrcaEvent): RunView {
     case 'task.updated': {
       const task = v.tasks[e.taskId!];
       if (task) v.tasks = { ...v.tasks, [task.id]: { ...task, ...e.payload } };
+      break;
+    }
+    case 'plan.scheduled': {
+      const tasks = { ...v.tasks };
+      for (const { taskId, start, end } of e.payload.tasks) if (tasks[taskId]) tasks[taskId] = { ...tasks[taskId], plannedStart: start, plannedEnd: end };
+      v.tasks = tasks;
+      v.scheduleSamples = e.payload.samples;
       break;
     }
     case 'task.status_changed': {

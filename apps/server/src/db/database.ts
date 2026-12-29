@@ -111,6 +111,11 @@ const migrations = [
   CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
   CREATE INDEX events_run ON events (run_id, seq);
   `,
+  // 10: çalışma biçimi (serbest, Kanban, Scrum)
+  `
+  ALTER TABLE projects ADD COLUMN method TEXT NOT NULL DEFAULT 'free';
+  ALTER TABLE projects ADD COLUMN wip_limit INTEGER NOT NULL DEFAULT 3;
+  `,
 ];
 
 export function openDatabase(path: string): DatabaseSync {

@@ -21,13 +21,17 @@ const PlanTask = z.object({
   tierReason: z.string().optional().describe('Seviye karmaşıklığın gösterdiğinden farklıysa nedeni'),
   risky: z.boolean().optional().describe('Ödeme, kimlik doğrulama veya veri silme içeriyorsa true'),
 });
-export type PlanTask = z.infer<typeof PlanTask>;
+const RunTask = PlanTask.extend({
+  sprint: z.number().int().min(1).max(12).optional().describe('Yalnızca Scrum uygulanan projede: görevin sprint numarası, 1’den başlar'),
+});
+export type PlanTask = z.infer<typeof RunTask>;
 
 export const ManagerPlan = z.object({
   summary: z.string().describe('Yaklaşım ve teknik kararlar, birkaç cümle'),
   tasks: z.array(PlanTask),
 });
 export const RunPlan = ManagerPlan.extend({
+  tasks: z.array(RunTask),
   stage: z.enum(['discovery', 'build']).optional().describe('discovery: yalnızca araştırma ve mimari, sonuçları gelince yapım planını verirsin. build: işin kendisi'),
   questions: z.array(z.string()).describe('Yanıtı olmadan ilerlenemeyecek sorular, yoksa boş'),
   newAgents: z.array(z.object({
@@ -159,6 +163,24 @@ export function planProblem(plan: { tasks: PlanTask[]; newAgents?: RunPlan['newA
     if (direct.size > 1) return `${m.name} ekibinden birden çok uzman gerekiyor. Bu işleri tek görevde ${m.id} kimliğine ver, o böler`;
   }
   return hasCycle(tasks) ? 'Görev bağımlılıklarında döngü var' : null;
+}
+
+/** Sonraki sprint öncekinin bitmesini bekler, bu yüzden hiçbir görev ileriki bir sprinte bağlanamaz. */
+export function sprintProblem(tasks: PlanTask[]) {
+  for (const t of tasks) {
+    if (!t.sprint) return `"${t.title}" görevine sprint numarası yaz`;
+    const late = tasks.find((d) => t.dependsOn.includes(d.id) && (d.sprint ?? 1) > t.sprint!);
+    if (late) return `"${t.title}" sprint ${t.sprint} içinde ama sprint ${late.sprint} görevine bağlı`;
+  }
+  return null;
+}
+
+/** Her sprintin görevlerini bir önceki sprintin bütün görevlerine bağlar. */
+export function chainSprints(tasks: PlanTask[]): PlanTask[] {
+  const order = [...new Set(tasks.map((t) => t.sprint ?? 1))].sort((a, b) => a - b);
+  // Boş bırakılan numaralar kapanır, kullanıcı sprintleri 1, 2, 3 diye görür.
+  const numbered = tasks.map((t) => ({ ...t, sprint: order.indexOf(t.sprint ?? 1) + 1 }));
+  return numbered.map((t) => ({ ...t, dependsOn: [...new Set([...t.dependsOn, ...numbered.filter((p) => p.sprint === t.sprint - 1).map((p) => p.id)])] }));
 }
 
 const literal = (glob: string) => glob.replace(/\\/g, '/').replace(/^\.\//, '').split(/[*?[{]/)[0]!.toLowerCase();

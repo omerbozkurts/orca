@@ -31,7 +31,7 @@ import { reportText } from '../quality/report.ts';
 import { judge } from '../security/policy.ts';
 import type { ContextService } from './context-service.ts';
 import {
-  bossesFirst, ManagerPlan, MAX_TASKS, ownerProblem, planProblem, QualityReview, Rescue, Review, RunPlan, scopesOverlap, TaskResult, Triage, type PlanTask,
+  bossesFirst, chainSprints, ManagerPlan, MAX_TASKS, ownerProblem, planProblem, QualityReview, Rescue, Review, RunPlan, scopesOverlap, sprintProblem, TaskResult, Triage, type PlanTask,
 } from './decisions.ts';
 import { RunBase } from './run-base.ts';
 
@@ -55,11 +55,15 @@ interface Call {
   commands?: string[];
 }
 
+/** Yeterli geçmiş yokken karmaşıklık puanı başına varsayılan süre. */
+const DEFAULT_MS_PER_POINT = 4 * 60_000;
+const MIN_SAMPLES = 3;
 const MAX_REVISIONS = 3;
 const MAX_RESCUES = 2;
 const SILENCE = 10 * 60_000;
 const MAX_FIX_ROUNDS = 3;
 const ACTIVE = ['analyzing', 'running', 'quality'];
+const IN_PROGRESS = ['running', 'waiting_approval', 'reviewing', 'revision'];
 const REVIEW_ROLES = ['inceleyici', 'test', 'guvenlik'];
 const NO_CHECKS: Checks = { setup: '', commands: [] };
 
@@ -158,6 +162,7 @@ export class AgentRunService extends RunBase {
           dependsOn: [], acceptanceCriteria: [], fileScope: [], complexity: 2,
         });
         this.repo.updateTask(task, { prompt: request });
+        if (agentId) this.#replan(run);
         this.setStatus(id, agentId ? 'running' : 'analyzing');
       });
       this.#tick(id);
@@ -181,6 +186,7 @@ export class AgentRunService extends RunBase {
         this.setStatus(id, run.pausedFrom!);
         // Sürdürmek kullanıcının "yeniden dene" kararıdır, sayaç baştan başlar.
         for (const t of this.repo.tasks(id)) if (t.status === 'failed') this.#again(run, t, null, 0);
+        if (this.repo.tasks(id).length > 1) this.#replan(run);
       });
       this.#tick(id);
     });
@@ -324,6 +330,14 @@ export class AgentRunService extends RunBase {
     for (const run of this.repo.openRuns()) if (run.mode === 'agent') this.#tick(run.id);
   }
 
+  /** Çalışma biçimi veya görev sınırı değişince bekleyen görevler hemen yeniden değerlendirilir. */
+  refresh(projectId: string) {
+    const run = this.repo.openRun(projectId);
+    if (run?.mode !== 'agent' || !ACTIVE.includes(run.status)) return;
+    if (this.repo.tasks(run.id).length > 1) this.bus.transaction(() => this.#replan(run));
+    this.#tick(run.id);
+  }
+
   async #exclusive<T>(key: string, work: () => Promise<T>) {
     if (this.#busy.has(key)) throw conflict('Önceki işlem sürüyor');
     this.#busy.add(key);
@@ -429,9 +443,25 @@ export class AgentRunService extends RunBase {
   #addTask(run: RunRow, key: string, agentId: string, parentId: string | null, packet: TaskPacket) {
     const id = this.taskId(run, key);
     this.repo.insertTask({ id, runId: run.id, agentId, parentId, packet, dependsOn: packet.dependsOn });
-    const { title, goal, dependsOn, acceptanceCriteria, complexity } = packet;
-    this.bus.emit('task.created', { ...this.scope(run), agentId, taskId: id }, { title, goal, parentId, dependsOn, acceptanceCriteria, complexity });
+    const { title, goal, dependsOn, acceptanceCriteria, complexity, sprint } = packet;
+    this.bus.emit('task.created', { ...this.scope(run), agentId, taskId: id }, { title, goal, parentId, dependsOn, acceptanceCriteria, complexity, ...(sprint && { sprint }) });
     return id;
+  }
+
+  /** Kanban'da aynı anda sürebilecek görev sayısı, diğer biçimlerde sınır yoktur. */
+  #wip(run: RunRow) {
+    const { method, wipLimit } = this.repo.project(run.projectId)!;
+    return method === 'kanban' ? wipLimit : Infinity;
+  }
+
+  #replan(run: RunRow) {
+    const past = this.repo.msPerPoint();
+    const known = past.length >= MIN_SAMPLES;
+    const { maxSessions, maxPerProvider } = this.repo.settings();
+    const team = new Map(this.repo.agents(run.projectId).map((a) => [a.id, a.connectionId]));
+    const connections = new Set(this.repo.openTasks(run.id).map((t) => team.get(t.agentId)));
+    this.plan(run, known ? past[Math.floor(past.length / 2)]! : DEFAULT_MS_PER_POINT, known ? past.length : 0,
+      Math.min(maxSessions, maxPerProvider * Math.max(1, connections.size), this.#wip(run)));
   }
 
   #next(task: TaskRow, prompt: string) {
@@ -447,6 +477,7 @@ export class AgentRunService extends RunBase {
   #split(run: RunRow, parent: TaskRow, tasks: PlanTask[], tiers: Record<string, Tier> = {}) {
     this.#addTasks(run, parent, tasks, tiers);
     this.move(run, parent.id, 'split');
+    this.#replan(run);
   }
 
   /** `after`, bütün yeni görevlerin ayrıca beklediği görevlerdir. Yeni kimlikleri döndürür. */
@@ -458,7 +489,7 @@ export class AgentRunService extends RunBase {
     const added = new Set<string>();
     while (left.length) {
       const t = left.splice(left.findIndex((x) => x.dependsOn.every((d) => added.has(d))), 1)[0]!;
-      const { id, agentId, ...packet } = t;
+      const { id, agentId, ...packet } = { ...t, sprint: t.sprint ?? parent.packet.sprint };
       this.#addTask(run, key.get(id)!, agentId, parent.id, { ...packet, ...(tiers[id] && { userTier: tiers[id] }), dependsOn: [...after, ...t.dependsOn.map((d) => this.taskId(run, key.get(d)!))] });
       added.add(id);
     }
@@ -478,7 +509,9 @@ export class AgentRunService extends RunBase {
   }
 
   #applyPlan(run: RunRow, root: TaskRow, plan: RunPlan, tiers: Record<string, Tier>) {
-    this.#split(run, root, this.#hire(run, plan).tasks, tiers);
+    const { tasks } = this.#hire(run, plan);
+    const scrum = this.repo.project(run.projectId)!.method === 'scrum' && plan.stage !== 'discovery';
+    this.#split(run, root, scrum ? chainSprints(tasks) : tasks.map((t) => ({ ...t, sprint: undefined })), tiers);
   }
 
   // Zamanlayıcı
@@ -509,6 +542,7 @@ export class AgentRunService extends RunBase {
     let tasks = this.repo.tasks(id);
     const done = new Set(tasks.filter((t) => t.status === 'done').map((t) => t.id));
     this.bus.transaction(() => {
+      this.#announceSprint(run, tasks, done);
       for (const t of tasks) if (t.status === 'pending' && t.packet.dependsOn.every((d) => done.has(d))) this.move(run, t.id, 'dependencies_met');
       for (const t of tasks) {
         if (t.status !== 'waiting_children' || tasks.some((c) => c.parentId === t.id && !isTaskOver(c.status))) continue;
@@ -528,14 +562,19 @@ export class AgentRunService extends RunBase {
     });
     tasks = this.repo.tasks(id);
     const waiting = new Set(this.repo.pendingApprovals(id).filter((a) => a.kind !== 'permission').map((a) => a.taskId));
+    const limit = this.#wip(run);
+    // Alt görevlerini bekleyen yönetici sayılmaz, sayılsaydı sınır dolunca ekibi hiç başlayamazdı.
+    const busy = new Set(tasks.filter((t) => t.parentId && (IN_PROGRESS.includes(t.status) || (t.status === 'ready' && this.#jobs.get(id)?.has(t.id)))).map((t) => t.id));
     for (const t of tasks) {
       if (waiting.has(t.id)) continue;
       const parent = tasks.find((p) => p.id === t.parentId);
       if (['ready', 'running', 'revision'].includes(t.status)) {
+        if (t.status === 'ready' && parent && !busy.has(t.id) && busy.size >= limit) continue;
         this.#launch(run, t.id, t.agentId, t.packet.fileScope, (signal) => this.#work(run, t, signal).catch((error: unknown) => {
           if (signal.aborted || error instanceof QuotaError || !parent || this.repo.task(t.id)!.status !== 'running') throw error;
           this.#failTask(run, t.id, error);
         }));
+        if (parent && this.#jobs.get(id)?.has(t.id)) busy.add(t.id);
       } else if (t.status === 'failed' && parent) {
         this.#launch(run, `karar:${t.id}`, parent.agentId, [], (signal) => this.#rescue(run, t, parent, signal));
       } else if (t.status === 'reviewing' && !parent) {
@@ -547,6 +586,16 @@ export class AgentRunService extends RunBase {
         this.#launch(run, `birlesme:${parent.id}`, this.#mergerOf(t, parent), [], (signal) => this.#merge(run, t, parent, signal));
       }
     }
+  }
+
+  /** Yeni sprintin ilk görevi açılırken bir kez yazılır: o ana kadar sprintin bütün görevleri sıradadır. */
+  #announceSprint(run: RunRow, tasks: TaskRow[], done: Set<string>) {
+    const top = tasks.filter((t) => t.packet.sprint && tasks.find((p) => p.id === t.parentId)?.parentId === null);
+    const next = top.find((t) => t.status === 'pending' && t.packet.dependsOn.every((d) => done.has(d)))?.packet.sprint;
+    if (!next || next === 1) return;
+    const mine = top.filter((t) => t.packet.sprint === next);
+    if (mine.some((t) => t.status !== 'pending')) return;
+    this.say(run, 'orchestrator', `Sprint ${next - 1} bitti. Sprint ${next} başlıyor: ${mine.map((t) => t.packet.title).join(', ')}.`);
   }
 
   /** Çakışmayı işi bölen yönetici veya kıdemli ajan çözer. Orkestratör kod yazmadığı için onun altında teslim eden çözer. */
@@ -688,13 +737,14 @@ export class AgentRunService extends RunBase {
       const say = (what: string) => this.say(run, 'orchestrator', `${failed}. ${boss.name}: ${what}`);
       if (decision.action === 'split') {
         const waiting = this.repo.tasks(run.id).filter((t) => t.packet.dependsOn.includes(task.id));
-        const parts = this.#addTasks(run, parent, decision.tasks, {}, task.packet.dependsOn);
+        const parts = this.#addTasks(run, parent, decision.tasks.map((t) => ({ ...t, sprint: task.packet.sprint })), {}, task.packet.dependsOn);
         this.move(run, task.id, 'cancel');
         for (const t of waiting) {
           const dependsOn = t.packet.dependsOn.flatMap((d) => (d === task.id ? parts : [d]));
           this.repo.setDependencies(t, dependsOn);
           this.bus.emit('task.updated', { ...this.scope(run), agentId: t.agentId, taskId: t.id }, { dependsOn });
         }
+        this.#replan(run);
         return say(`görev ${parts.length} parçaya bölündü. ${decision.note}`);
       }
       const raised = decision.action === 'stronger' ? stronger! : null;
@@ -830,9 +880,10 @@ export class AgentRunService extends RunBase {
     const managers = team.filter((a) => canLead(a) && depthOf(team, a.id) < MAX_DEPTH);
     const roles = this.#roles();
     const discovered = !!task.output?.discovered;
-    const plan = await this.#decide({ ...planning, system: orchestratorPrompt(team, usable, roles, !discovered && isBlank(call.cwd)) }, RunPlan, (p) => {
+    const { method, wipLimit } = this.repo.project(run.projectId)!;
+    const plan = await this.#decide({ ...planning, system: orchestratorPrompt(team, usable, roles, { blank: !discovered && isBlank(call.cwd), method, wipLimit }) }, RunPlan, (p) => {
       if (p.stage === 'discovery' && discovered) return 'Keşif bitti, şimdi stage build olmalı';
-      return planProblem(p, usable, managers, room, roles) ?? this.#unreviewed(p, team);
+      return planProblem(p, usable, managers, room, roles) ?? (method === 'scrum' && p.stage !== 'discovery' ? sprintProblem(p.tasks) : null) ?? this.#unreviewed(p, team);
     });
     if (signal.aborted) return;
     if (!plan.questions.length && !plan.tasks.length) {
@@ -877,17 +928,18 @@ export class AgentRunService extends RunBase {
       added.set(n.id, agent);
       return { id: n.id, reason: n.reason, managerId: n.managerId, managerName: manager.name, icon: role.icon, agent, name: agent.name, model: agent.model };
     });
+    const scrum = this.repo.project(run.projectId)!.method === 'scrum';
     const number = new Map(plan.tasks.map((t, i) => [t.id, i + 1]));
     const tasks = plan.tasks.map((t) => {
       const agent = team.find((a) => a.id === t.agentId) ?? newAgents.find((a) => a.id === t.agentId)!.agent;
       const { tier, model, reason, mapped } = this.modelOf(agent, { ...t });
       return {
         id: t.id, agentId: t.agentId, agentName: agent.name, title: t.title, after: t.dependsOn.map((d) => number.get(d)!),
-        tier: agent.kind === 'specialist' && mapped ? tier : null, model, modelReason: reason,
+        tier: agent.kind === 'specialist' && mapped ? tier : null, model, modelReason: reason, ...(scrum && t.sprint && { sprint: t.sprint }),
       };
     });
     const text = [
-      ...tasks.map((t, i) => `${i + 1}. ${t.agentName}: ${t.title}${t.after.length ? ` (${t.after.join(', ')} bitince)` : ''}`),
+      ...tasks.map((t, i) => `${i + 1}. ${scrum && t.sprint ? `[Sprint ${t.sprint}] ` : ''}${t.agentName}: ${t.title}${t.after.length ? ` (${t.after.join(', ')} bitince)` : ''}`),
       ...newAgents.map((n) => `Ekibe eklenecek: ${n.name}, ${n.managerName} altında. ${n.reason}`),
     ].join('\n');
     const past = this.repo.tokensPerTask();

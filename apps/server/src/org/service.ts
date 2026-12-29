@@ -72,11 +72,13 @@ export class OrgService {
     return manager;
   }
 
-  updateProject(projectId: string, { autoTeam, budgetUsd }: UpdateProjectBody) {
+  updateProject(projectId: string, { autoTeam, budgetUsd, method, wipLimit }: UpdateProjectBody) {
     this.#project(projectId);
     this.#change(projectId, () => {
       if (autoTeam !== undefined) this.#repo.setAutoTeam(projectId, autoTeam);
       if (budgetUsd !== undefined) this.#repo.setBudget(projectId, budgetUsd);
+      if (method !== undefined) this.#repo.setMethod(projectId, method);
+      if (wipLimit !== undefined) this.#repo.setWipLimit(projectId, wipLimit);
     });
   }
 

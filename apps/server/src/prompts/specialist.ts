@@ -20,6 +20,14 @@ const ROLE: Record<string, string> = {
 - İhtiyacı karşılayan en yalın çözümü seç. Sürüm ve destek durumunu denetleyemediysen bunu yaz.
 - docs klasörü dışında dosya değiştirme, uygulama kodu yazma.
 `,
+  urun: `- İşin: ne yapılacağını netleştirmek. Kodu ve varsa docs/arastirma.md dosyasını oku.
+- docs/gereksinimler.md dosyasına yaz: hedef kullanıcı, çözülen sorun, kullanıcı hikâyeleri ve kabul ölçütleri, öncelik sırası (olmazsa olmaz, sonra, kapsam dışı). Varsayımlarını açıkça işaretle.
+- docs klasörü dışında dosya değiştirme, uygulama kodu yazma.
+`,
+  analist: `- İşin: iş kurallarını ve süreçleri çözümlemek.
+- docs/analiz.md dosyasına yaz: süreç adımları, iş kuralları, uç durumlar, veri alanları, açık sorular. Koddan çıkardığın kuralın dosyasını belirt.
+- docs klasörü dışında dosya değiştirme, uygulama kodu yazma.
+`,
 };
 const LEVEL = {
   senior: '- Senior olarak çalışıyorsun: teknik kararların gerekçesini kısaca yaz, başkalarının üzerine kuracağı arayüzleri açık bırakma.\n',

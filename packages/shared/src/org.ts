@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AgentKind, Tier } from './domain.ts';
+import { AgentKind, Method, Tier } from './domain.ts';
 
 /** Uzmanın görev sırasında yapabildikleri (mimari bölüm 13). Orkestratör ve yöneticinin yetkisini motor belirler. */
 export const Permission = z.enum(['readonly', 'reviewer', 'developer']);
@@ -23,8 +23,11 @@ export const canLead = (a: { kind: AgentKind; level: Level | null }) => a.kind !
 /** Kıdemli bir ajanın altına eklenenin varsayılan kıdemi. */
 export const levelUnder = (boss: { level: Level | null }): Level | null => (boss.level === 'senior' ? 'mid' : boss.level ? 'junior' : null);
 
-export const RoleIcon = z.enum(['layers', 'pen', 'server', 'window', 'flask', 'search']);
+export const RoleIcon = z.enum(['layers', 'pen', 'server', 'window', 'flask', 'search', 'board', 'cycle', 'target', 'chart', 'chip', 'cloud', 'shield', 'text']);
 export type RoleIcon = z.infer<typeof RoleIcon>;
+
+/** Hazır rollerin alanı. Rol listeleri buna göre gruplanır. */
+export type RoleArea = 'product' | 'design' | 'software' | 'data' | 'ops' | 'quality' | 'docs';
 
 export interface Role {
   id: string;
@@ -35,6 +38,8 @@ export interface Role {
   instructions: string;
   permission: Permission;
   builtin: boolean;
+  /** Kullanıcının tanımladığı rolde yoktur. */
+  area?: RoleArea;
 }
 export interface Template { id: string; name: string; agents: number; createdAt: string }
 
@@ -75,6 +80,8 @@ export const UpdateProjectBody = z.strictObject({
   autoTeam: z.boolean(),
   /** Bir işin API harcaması için dolar sınırı. Boşsa sınır yoktur. */
   budgetUsd: z.number().positive().max(100_000).nullable(),
+  method: Method,
+  wipLimit: z.number().int().min(1).max(20),
 }).partial();
 export type UpdateProjectBody = z.infer<typeof UpdateProjectBody>;
 export const SaveTemplateBody = z.strictObject({ projectId: z.string(), name });

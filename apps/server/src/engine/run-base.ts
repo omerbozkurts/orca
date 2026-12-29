@@ -4,6 +4,7 @@ import type { Repository, RunRow, TaskPacket } from '../db/repository.ts';
 import { conflict, notFound } from '../errors.ts';
 import type { EventBus } from '../events/bus.ts';
 import { taskModel } from '../org/tiers.ts';
+import { schedule } from './schedule.ts';
 import type { ContextService } from './context-service.ts';
 import { assertRunTransition, nextTaskStatus, type TaskEvent } from './machines.ts';
 
@@ -44,6 +45,14 @@ export abstract class RunBase {
   protected say(run: RunRow, author: 'user' | 'orchestrator', content: string, agentId: string | null = null) {
     this.repo.insertMessage(randomUUID(), run.id, author, content, new Date().toISOString());
     this.bus.emit('session.message', { ...this.scope(run), agentId }, { author, content });
+  }
+
+  /** Başlamamış görevlerin takvimini yeniden hesaplar. `slots`, aynı anda sürebilecek görev sayısıdır. */
+  protected plan(run: RunRow, msPerPoint: number, samples: number, slots: number) {
+    const now = Date.now();
+    const at = (ms: number) => new Date(ms).toISOString();
+    const planned = schedule(this.repo.tasks(run.id).map((t) => ({ ...t, dependsOn: t.packet.dependsOn, complexity: t.packet.complexity })), { now, msPerPoint, slots });
+    if (planned.length) this.bus.emit('plan.scheduled', this.scope(run), { samples, tasks: planned.map((p) => ({ taskId: p.id, start: at(p.start), end: at(p.end) })) });
   }
 
   /** Görevin çalışacağı model. Kilitli modeli yalnızca kullanıcı değiştirir. */

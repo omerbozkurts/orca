@@ -20,6 +20,10 @@ export interface RunServiceOptions {
   onError: (error: unknown) => void;
 }
 
+/** Senaryonun görevleri yaklaşık bu hızla ve genişlikte ilerler. */
+const FAKE_MS_PER_POINT = 4000;
+const FAKE_SLOTS = 3;
+
 /** Örnek projede işi simülasyon senaryosundan yürütür. */
 export class RunService extends RunBase {
   readonly #options: RunServiceOptions;
@@ -183,6 +187,7 @@ export class RunService extends RunBase {
         const id = this.taskId(run, key);
         this.repo.insertTask({ id, runId: run.id, agentId: agentId(agent), parentId: packet.parentId, packet, dependsOn: packet.dependsOn });
         this.bus.emit('task.created', { ...scope, agentId: agentId(agent), taskId: id }, packet);
+        this.plan(run, FAKE_MS_PER_POINT / this.#options.speed, 0, FAKE_SLOTS);
         return;
       }
       case 'act': {

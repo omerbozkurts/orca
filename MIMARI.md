@@ -195,7 +195,19 @@ Kullanıcının değiştirdiği alan **kilitlenir** (`lockedFields`), orkestrat�
 
 ### 4.5 Hazır roller
 
-Orkestratör · Yazılım, Tasarım ve Kalite Yöneticisi · Araştırmacı · Sistem Mimarı · Backend, Frontend, Mobil, Veritabanı ve DevOps Geliştirici · UI/UX Tasarımcısı · Test Mühendisi · Kod İnceleyici · Güvenlik İnceleyicisi · Teknik Yazar
+Orkestratör her projede vardır. Diğer roller alanlarına göre gruplanır, orkestratör yalnızca işin gerektirdiğini ekibe önerir:
+
+| Alan | Roller |
+|---|---|
+| Ürün ve proje | Proje Yöneticisi, Scrum Master, Ürün Sahibi, İş Analisti, Araştırmacı |
+| Yazılım | Yazılım Yöneticisi, Sistem Mimarı, Backend Geliştirici, Frontend Geliştirici, Full Stack Geliştirici, Mobil Geliştirici, Masaüstü Geliştirici, Oyun Geliştirici, Gömülü Yazılım Geliştirici, Entegrasyon Geliştirici |
+| Tasarım | Tasarım Yöneticisi, UI/UX Tasarımcısı, Kullanıcı Deneyimi Araştırmacısı, Marka ve Grafik Tasarımcısı |
+| Kalite ve güvenlik | Kalite Yöneticisi, Test Mühendisi, Test Otomasyon Mühendisi, Performans Mühendisi, Kod İnceleyici, Güvenlik İnceleyicisi, Erişilebilirlik Uzmanı, Gizlilik ve Uyum Uzmanı |
+| Veri ve yapay zekâ | Veri Platformu Yöneticisi, Veritabanı Geliştirici, Veri Mühendisi, Veri Analisti, Yapay Zekâ Mühendisi |
+| Altyapı | Altyapı Yöneticisi, DevOps Geliştirici, Bulut Mühendisi, Güvenilirlik Mühendisi (SRE), Sürüm Mühendisi, Destek Mühendisi |
+| İçerik ve belge | Teknik Yazar, Ürün Metni Yazarı, Çeviri ve Yerelleştirme Uzmanı, İçerik ve SEO Uzmanı |
+
+Proje Yöneticisi ve Scrum Master ayrı alanlardan uzmanları yönetebilir. Ürün Sahibi `docs/gereksinimler.md`, İş Analisti `docs/analiz.md` dosyasını yazar.
 
 Araştırmacı benzer ürünleri, teknolojileri ve yayınları tarar, `docs/arastirma.md` dosyasını yazar. Sistem Mimarı mimariyi ve teknolojileri seçer, `docs/mimari.md` dosyasını yazar. Web'e yalnızca bu iki rol çıkabilir.
 
@@ -325,6 +337,11 @@ interface TaskResult {
 - Bağımlılığı biten görevleri `ready` yapar, kapasite oldukça başlatır.
 - Varsayılan eşzamanlılık: toplam 4 oturum, sağlayıcı başına 3. Ayarlardan 1-20 arasında değişir, süren işler yeni sınıra hemen uyar (çalışan oturum kesilmez).
 - Dosya kapsamı çakışan iki yazma görevini aynı anda çalıştırmaz.
+- **Çalışma biçimi** proje başına seçilir (`projects.method`):
+  - `free`: Hazır görev, kapasite varsa hemen başlar.
+  - `kanban`: Süren görev sayısı `wip_limit`'i aşamaz. Alt görevlerini bekleyen yönetici sayılmaz, sayılsaydı sınır dolunca ekibi hiç başlayamazdı. Yeni sınır süren işe hemen uygulanır.
+  - `scrum`: Orkestratör her göreve sprint numarası verir. Motor sprint n'nin görevlerini n-1'in bütün görevlerine bağlar, geçişi sohbete yazar. Keşif planında sprint yoktur.
+- **Takvim** (`engine/schedule.ts`) başlamamış görevlerin tahmini başlangıç ve bitişidir. Bağımlılık, ajan başına tek iş ve eşzamanlılık sınırına uyar. Süre, karmaşıklık puanı × puan başına süredir. Puan başına süre son 10 işin biten görevlerinden çıkar, üçten az örnekte 4 dakika sayılır. Görev eklenince, iş sürdürülünce ve ayar değişince yenilenir. Başlayan görevin ilk planı korunur, böylece gecikme görünür.
 - Alt görevlerini bekleyen yönetici açık oturum tutmaz. Sonuçlar gelince oturumu sürdürülür veya özetle yenisi açılır.
 
 ### 5.7 Sınırlar ve hata yönetimi
@@ -503,7 +520,7 @@ interface OrcaEvent {
 |---|---|
 | İş | `run.created`, `run.status_changed`, `run.completed` |
 | Organizasyon | `org.proposed`, `agent.created`, `agent.updated`, `agent.removed` |
-| Görev | `task.created`, `task.status_changed`, `task.updated` (bağımlılığı değişti) |
+| Görev | `task.created`, `task.status_changed`, `task.updated` (bağımlılığı değişti), `plan.scheduled` (tahmini başlangıç ve bitişler) |
 | **Aktarım** | `handoff.sent` |
 | Dosya ve model | `file.activity`, `agent.updated` |
 | Oturum | `session.started`, `session.activity`, `session.message`, `session.usage`, `session.silent`, `session.ended` |
@@ -622,7 +639,7 @@ Koyu tema varsayılan, açık tema mevcut. Sakin ve düşük kontrastlı zemin, 
 
 | Tablo | Başlıca alanlar |
 |---|---|
-| `projects` | id, name, path, checks (hazırlık ve kontrol komutları), auto_team, budget_usd (iş başına), sample, opened_at |
+| `projects` | id, name, path, checks (hazırlık ve kontrol komutları), auto_team, budget_usd (iş başına), method (`free`, `kanban`, `scrum`), wip_limit, sample, opened_at |
 | `connections` | id, provider, label, base_url, has_key, options (API biçimi, anahtar başlığı, ek başlık adları, seviye eşlemesi, fiyatlar) |
 | `roles` | id, name, kind, instructions, permission, tier, icon (yalnızca kullanıcının rolleri, hazır roller koddadır) |
 | `departments` | id, project_id, parent_id, name, color |
@@ -657,7 +674,7 @@ Koyu tema varsayılan, açık tema mevcut. Sakin ve düşük kontrastlı zemin, 
 | `GET /api/fs/directories` | Klasör seçici (yalnızca klasör adları) |
 | `GET /api/projects/:id/org` | Organizasyon |
 | `POST/PATCH/DELETE /api/departments`, `/agents`, `/roles` | Organizasyon düzenleme (`PATCH /agents/:id` kilit de açar) |
-| `PATCH /api/projects/:id` | Gereken ajanları sormadan ekleme seçeneği, iş başına bütçe |
+| `PATCH /api/projects/:id` | Gereken ajanları sormadan ekleme seçeneği, iş başına bütçe, çalışma biçimi, Kanban sınırı |
 | `GET/POST /api/templates`, `DELETE …/:id`, `POST /api/projects/:id/template` | Şablonlar, projeye uygulama |
 | `POST /api/projects/:id/runs` | Yeni iş |
 | `POST /api/runs/:id/plan/approve` | Planı düzenlemeleriyle onayla |

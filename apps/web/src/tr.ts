@@ -162,7 +162,7 @@ export const tr = {
   addDepartment: 'Departman ekle', departmentName: 'Departman adı', parentDepartment: 'Üst departman', topLevel: 'En üstte', color: 'Renk',
   removeDepartment: (n: string) => `${n} departmanını sil`, departmentsHint: 'Silinen departmandaki ajanlar bir üst departmana geçer.', noDepartments: 'Henüz departman yok.',
   rolesHint: 'Orkestratör, tanımladığın uzman rollerini ihtiyaç duyarsa kendisi de önerir.', roleEditNote: 'Rolü değiştirmek ekipteki ajanları etkilemez, sonra eklenenlerde geçerli olur.',
-  icon: 'Simge', iconName: { layers: 'Katman', pen: 'Kalem', server: 'Sunucu', window: 'Pencere', flask: 'Deney', search: 'Büyüteç' } satisfies Record<RoleIcon, string>,
+  icon: 'Simge', iconName: { layers: 'Katman', pen: 'Kalem', server: 'Sunucu', window: 'Pencere', flask: 'Deney', search: 'Büyüteç', board: 'Pano', cycle: 'Döngü', target: 'Hedef', chart: 'Grafik', chip: 'Çip', cloud: 'Bulut', shield: 'Kalkan', text: 'Metin' } satisfies Record<RoleIcon, string>,
   kind: 'Tür', kinds: { manager: 'Yönetici', specialist: 'Uzman' }, tierLabel: 'Model seviyesi', roleInstructionsHint: 'Örneğin: Sayfa başlıklarını ve açıklamalarını düzelt, içerik metnine dokunma.',
   editRole: (n: string) => `${n} rolünü düzenle`, removeRole: (n: string) => `${n} rolünü sil`, startFrom: 'Hazır bir rolden başla', blank: 'Boş rol', saveRole: 'Rolü kaydet', noRoles: 'Henüz kendi rolün yok.',
   templatesHint: 'Ekibi modelleri, talimatları ve kilitleriyle saklar. Başka bir projede uygulayabilirsin.', templateName: 'Şablon adı', saveTemplate: 'Bu ekibi kaydet', noTemplates: 'Henüz şablon yok.',

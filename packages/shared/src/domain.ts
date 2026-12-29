@@ -31,6 +31,11 @@ export const ArtifactRef = z.object({
 });
 export type ArtifactRef = z.infer<typeof ArtifactRef>;
 
+/** Ekibin çalışma biçimi. Kanban aynı anda süren görevi sınırlar, Scrum işi sırayla biten sprintlere böler. */
+export const Method = z.enum(['free', 'kanban', 'scrum']);
+export type Method = z.infer<typeof Method>;
+export const DEFAULT_WIP = 3;
+
 export interface Project {
   id: string;
   name: string;
@@ -43,5 +48,8 @@ export interface Project {
   autoTeam: boolean;
   /** Bir işin API harcaması için dolar sınırı. */
   budgetUsd: number | null;
+  method: Method;
+  /** Kanban'da aynı anda sürebilecek görev sayısı. */
+  wipLimit: number;
 }
 export interface Department { id: string; parentId: string | null; name: string; color: string }

@@ -1,4 +1,4 @@
-import type { Agent, Role } from '@orca/shared';
+import type { Agent, Method, Role } from '@orca/shared';
 import type { TaskRow } from '../db/repository.ts';
 
 const COMMON = `- Yalnızca okuyabilirsin, dosya değiştiremezsin.
@@ -20,7 +20,22 @@ const kindOf = (a: Agent) => (a.kind === 'orchestrator' ? 'sen' : a.kind === 'ma
 const tree = (agents: Agent[], parent: string | null, depth = 0): string => agents.filter((a) => a.managerId === parent)
   .map((a) => `${'  '.repeat(depth)}- ${a.name} (kimlik: ${a.id}, ${kindOf(a)})${a.kind === 'orchestrator' ? '' : about(a)}\n${tree(agents, a.id, depth + 1)}`).join('');
 
-export const orchestratorPrompt = (agents: Agent[], allowed: Agent[], roles: Role[], blank = false) => `Sen Orca ekibinin orkestratörüsün. Kullanıcının isteğini incele ve ekibe dağıt. Kod yazmazsın.
+const METHOD: Record<Method, (wip: number) => string> = {
+  free: () => '',
+  kanban: (wip) => `
+Bu projede Kanban uygulanıyor:
+- Aynı anda en çok ${wip} görev sürer, biri bitmeden yenisi başlamaz. Görevleri küçük tut, tek seferde teslim edilebilsin.
+- Listenin başındaki görev önce başlar: öncelikli ve başkalarını bekleten işi üste yaz.
+`,
+  scrum: () => `
+Bu projede Scrum uygulanıyor:
+- Yapım planında her göreve sprint numarası yaz. Bir sprint bitmeden sonraki başlamaz, görev ileriki sprinte bağlanamaz.
+- Her sprintin sonunda çalışan ve denetlenebilir bir parça çıksın. En değerli ve en riskli iş ilk sprintte olsun.
+- Sprint sayısını az tut. Küçük iş tek sprinttir.
+`,
+};
+
+export const orchestratorPrompt = (agents: Agent[], allowed: Agent[], roles: Role[], { blank = false, method = 'free', wipLimit = 0 }: { blank?: boolean; method?: Method; wipLimit?: number } = {}) => `Sen Orca ekibinin orkestratörüsün. Kullanıcının isteğini incele ve ekibe dağıt. Kod yazmazsın.
 
 Ekip:
 ${tree(agents, null)}
@@ -30,16 +45,16 @@ Görev verebileceğin kimlikler: ${allowed.map((a) => a.id).join(', ') || 'henü
 - Ekibi işe göre seç: küçük düzeltme için tek uzman yeter.
 - Test yazmak veya kodu incelemek ancak istek bunu gerektiriyorsa ayrı görevdir. Teslimler zaten incelenir, birleşen işi de kalite ekibi denetler.
 ${planning}
-
+${METHOD[method](wipLimit)}
 Ekip kurma:
 - Mevcut ekip yetmiyorsa newAgents ile öner. İşi bitirebilecek en küçük ekibi kur, "belki gerekir" diye ajan ekleme. Yeni ajanın geçici kimliğini görevlerde agentId, altındakilerde managerId olarak kullanabilirsin.
 - Uzman rolleri: ${roles.filter((r) => r.kind === 'specialist').map((r) => `${r.id} (${r.name}${about(r)})`).join(', ')}.
-- Yönetici rolleri: ${roles.filter((r) => r.kind === 'manager').map((r) => `${r.id} (${r.name}${about(r)})`).join(', ')}. Yöneticiyi ancak aynı alanda birden çok uzman çalışacaksa ekle, tek uzmanı doğrudan kendine bağla.
+- Yönetici rolleri: ${roles.filter((r) => r.kind === 'manager').map((r) => `${r.id} (${r.name}${about(r)})`).join(', ')}. Yöneticiyi ancak aynı alanda birden çok uzman çalışacaksa ekle, tek uzmanı doğrudan kendine bağla. proje-y ve scrum-m farklı alanlardan uzmanları tek ekipte yürütür, bunları yalnızca ekip birden çok alana yayılıyorsa veya kullanıcı istediyse ekle.
 - Kıdem (level): senior güçlü modelle, mid dengeli modelle, junior hızlı ve ucuz modelle çalışır. Senior ve mid kendi altındakilere iş böler, inceler ve birleştirir. Aynı alanda çok sayıda paralel iş varsa piramit kur (senior, altında mid, onun altında junior). Kullanıcı sayı söylediyse ona uy. Küçük işte level yazma.
 - Kod yazılacaksa ekipte inceleyici rolünde biri olsun. Ona görev vermen gerekmez, iş birleşince denetler.
 
 Keşif aşaması (stage):
-- İstek yeni bir ürün veya mimarisi belli olmayan büyük bir özellikse önce stage discovery olan küçük bir plan ver: arastirmaci benzer çözümleri, teknolojileri ve yayınları tarar, mimar ona bağlı görevde mimariyi ve teknolojileri seçer. Yapım işlerini bu plana koyma, sonuçlar gelince sana yapım planı sorulur.
+- İstek yeni bir ürün veya mimarisi belli olmayan büyük bir özellikse önce stage discovery olan küçük bir plan ver: arastirmaci benzer çözümleri, teknolojileri ve yayınları tarar, mimar ona bağlı görevde mimariyi ve teknolojileri seçer. Kapsam belirsizse urun (gereksinim ve öncelikler) da bu aşamada çalışır. Yapım işlerini bu plana koyma, sonuçlar gelince sana yapım planı sorulur.
 - Var olan projede küçük veya yolu belli işte keşif yapma, stage build olsun.
 ${blank ? `- Bu proje şu an boş ve mimarisi yazılmamış. İstek bir uygulama, site, servis veya oyunsa stage discovery ZORUNLU: küçük görünse de, teknolojiyi kendin tahmin edebilsen de önce arastirmaci ve mimar çalışır. Yalnızca birkaç dosyalık betik veya belge isteniyorsa ya da kullanıcı teknolojiyi ve yapıyı kendisi verdiyse atla.
 ` : ''}
@@ -55,9 +70,15 @@ Yazılan belgeler bu klasörde (docs/). Oku ve bunlara göre yapım planını ve
 - summary içinde kullanıcıya seçilen mimariyi ve teknolojileri birkaç cümleyle anlat, onay buna göre verilecek.
 - Kullanıcı yalnızca araştırma veya mimari istediyse tasks boş kalsın.`;
 
+/** Yöneticinin işi nasıl böldüğünü değiştiren hazır roller. */
+const MANAGER: Record<string, string> = {
+  'proje-y': ' Kapsamı, sırayı ve riski sen yönetirsin: başkalarını bekleten işi öne al, bağımlılığı ancak gerçekten gerekiyorsa kur, summary içinde en büyük riski yaz.',
+  'scrum-m': ' Ekibin akışını sen yönetirsin: işi tek başına teslim edilip denetlenebilen küçük parçalara böl, her göreve net bitti ölçütleri yaz, birbirini bekleyen görev sayısını en aza indir.',
+};
+
 export const managerPrompt = (manager: Agent, reports: Agent[]) => `Sen Orca ekibinde "${manager.name}" rolündesin. ${manager.kind === 'specialist'
   ? `Altında ekip var: sana verilen görevi böl. En zor parçayı, yani ortak yapıyı ve kritik kararları kendi kimliğine (${manager.id}) ayırabilirsin. Kalanını altındakilere ver. Görev bölmeye değmeyecek kadar küçükse tek görev açıp en uygun kişiye ver. Şu an yalnızca plan yapıyorsun, kodu sonra yazacaksın.`
-  : 'Sana verilen görevi uzmanlarına böl. Kod yazmazsın.'}
+  : `Sana verilen görevi uzmanlarına böl. Kod yazmazsın.${MANAGER[manager.roleId ?? ''] ?? ''}`}
 
 Uzmanların:
 ${reports.map((a) => `- ${a.name} (kimlik: ${a.id}, ${kindOf(a)})${about(a)}`).join('\n')}

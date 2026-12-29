@@ -8,7 +8,7 @@ import Fastify from 'fastify';
 import { z } from 'zod';
 import {
   AgentModel, TestConnectionBody, ApplyTemplateBody, ApprovalBody, Checks, ContextPatch, CreateAgentBody, CreateConnectionBody, CreateDepartmentBody,
-  CreateRoleBody, CreateRunBody, MessageBody, OpenProjectBody, SaveTemplateBody, Settings, UpdateAgentBody, UpdateDepartmentBody, UpdateProjectBody, UpdateRoleBody,
+  CreateRoleBody, CreateRunBody, DEFAULT_WIP, MessageBody, OpenProjectBody, SaveTemplateBody, Settings, UpdateAgentBody, UpdateDepartmentBody, UpdateProjectBody, UpdateRoleBody,
   UpdateConnectionBody, type FileChange, type OrcaEvent, type RunHistory, type ServerMessage, type Workspace,
 } from '@orca/shared';
 import type { SecretStore } from '../connections/secrets.ts';
@@ -96,7 +96,7 @@ export async function buildApp(options: AppOptions) {
     return bus.transaction(() => {
       let project = repo.projects().find((p) => p.path.toLocaleLowerCase('en') === path.toLocaleLowerCase('en'));
       if (!project) {
-        project = { id: randomUUID(), name: basename(path), path, open: true, sample: false, autoTeam: false, budgetUsd: null };
+        project = { id: randomUUID(), name: basename(path), path, open: true, sample: false, autoTeam: false, budgetUsd: null, method: 'free', wipLimit: DEFAULT_WIP };
         repo.insertProject(project);
         (options.seed ?? seedOrchestrator)(repo, project.id);
       }
@@ -169,6 +169,7 @@ export async function buildApp(options: AppOptions) {
   });
   app.patch('/api/projects/:id', (req, reply) => {
     org.updateProject(id(req.params), UpdateProjectBody.parse(req.body));
+    agentRuns.refresh(id(req.params));
     return reply.code(204).send();
   });
   app.post('/api/projects/:id/template', (req, reply) => {

@@ -29,6 +29,7 @@ export const PlanPreview = z.object({
     id: z.string(), agentId: z.string(), agentName: z.string(), title: z.string(), after: z.array(z.number()),
     /** Yöneticinin görevinde seviye seçilmez, bu yüzden boştur. */
     tier: Tier.nullable(), model: z.string(), modelReason: z.string(),
+    sprint: z.number().optional(),
   })),
   newAgents: z.array(z.object({
     id: z.string(), name: z.string(), icon: z.string(), managerId: z.string(), managerName: z.string(),
@@ -51,10 +52,18 @@ const payloads = {
     dependsOn: z.array(z.string()),
     acceptanceCriteria: z.array(z.string()),
     complexity: z.number().int().min(1).max(5),
+    /** Yalnızca Scrum ile yürüyen işlerde bulunur. */
+    sprint: z.number().int().positive().optional(),
   }),
   'task.status_changed': z.object({ from: TaskStatus, to: TaskStatus }),
   /** Beklediği görev bölündü, artık onun parçalarını bekliyor. */
   'task.updated': z.object({ dependsOn: z.array(z.string()) }),
+  /** Başlamamış görevlerin tahmini takvimi. Her plan değişiminde baştan hesaplanır, başlayan görevin planı değişmez. */
+  'plan.scheduled': z.object({
+    tasks: z.array(z.object({ taskId: z.string(), start: z.string(), end: z.string() })),
+    /** Tahminin dayandığı geçmiş görev sayısı. Sıfırsa varsayılan süre kullanılmıştır. */
+    samples: z.number().int().nonnegative(),
+  }),
   'handoff.sent': HandoffPayload,
   'session.started': z.object({ sessionId: z.string(), model: z.string() }),
   'session.activity': z.object({ text: z.string() }),
