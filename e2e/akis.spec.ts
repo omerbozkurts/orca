@@ -58,10 +58,10 @@ test('yeni sayfa örneği baştan sona izlenir', async ({ page }, info) => {
   await expect.poll(texts).toEqual(before);
   await expect(page.getByTestId('beam')).toHaveCount(0);
 
-  // Dosya ağacı: çalışılan dosya petrol mavisi, yapay zekânın değiştirdiği turuncu.
+  // Dosya ağacı: çalışılan dosya camgöbeği, yapay zekânın değiştirdiği turuncu.
   const file = (path: string) => page.locator(`[data-path="${path}"]`);
   await expect(file('src/IletisimSayfasi.tsx')).toHaveAttribute('data-mark', 'active');
-  await expect(file('src/IletisimSayfasi.tsx')).toHaveCSS('color', 'rgb(69, 179, 196)');
+  await expect(file('src/IletisimSayfasi.tsx')).toHaveCSS('color', 'rgb(0, 200, 245)');
   await expect(file('server/IletisimServisi.ts')).toHaveAttribute('data-mark', 'ai');
   await expect(file('server/IletisimServisi.ts')).toHaveCSS('color', 'rgb(243, 163, 92)');
 

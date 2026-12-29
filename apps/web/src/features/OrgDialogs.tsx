@@ -1,13 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { canLead, isBelow, Level, LEVEL_NAME, levelUnder, RoleIcon, type Agent, type CreateRoleBody, type Department, type Permission, type Role, type Tier, type Workspace } from '@orca/shared';
+import { canLead, isBelow, Level, LEVEL_NAME, levelUnder, RoleIcon, type Agent, type CreateRoleBody, type Department, type Permission, type Role, type RoleArea, type Tier, type Workspace } from '@orca/shared';
 import { api } from '../api.ts';
 import { Icon } from '../icons.tsx';
 import { useStore } from '../store/workspace.ts';
 import { tr } from '../tr.ts';
 import { Dialog } from './Dialog.tsx';
 
-const useRoles = () => useQuery({ queryKey: ['roles'], queryFn: api.roles });
+export const useRoles = () => useQuery({ queryKey: ['roles'], queryFn: api.roles });
 const small = 'px-1.5 text-soft hover:text-ink';
 
 /** Hata pencerenin içinde gösterilir, sayfadaki uyarı pencerenin arkasında kalır. */
@@ -39,8 +39,7 @@ export function DepartmentOptions({ departments }: { departments: Department[] }
 function RoleOptions({ roles, managersOnly }: { roles: Role[]; managersOnly: boolean }) {
   const groups = [
     [tr.customRoles, roles.filter((r) => !r.builtin && (!managersOnly || r.kind === 'manager'))],
-    [tr.specialistRoles, managersOnly ? [] : roles.filter((r) => r.builtin && r.kind === 'specialist')],
-    [tr.managerRoles, roles.filter((r) => r.builtin && r.kind === 'manager')],
+    ...(Object.keys(tr.roleAreas) as RoleArea[]).map((area) => [tr.roleAreas[area], roles.filter((r) => r.area === area && (!managersOnly || r.kind === 'manager'))] as const),
   ] as const;
   return <>{groups.map(([label, list]) => list.length > 0 && <optgroup key={label} label={label}>{list.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</optgroup>)}</>;
 }
@@ -186,7 +185,7 @@ function RoleForm({ role, roles, onDone }: { role: Role | null; roles: Role[]; o
       </div>
       <fieldset>
         <legend className="mb-1 font-semibold">{tr.icon}</legend>
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {RoleIcon.options.map((icon) => (
             <label key={icon} title={tr.iconName[icon]} className="flex size-9 cursor-pointer items-center justify-center rounded-md border border-line text-soft has-checked:border-ink has-checked:text-ink has-focus-visible:outline-2">
               <input type="radio" name="icon" className="sr-only" aria-label={tr.iconName[icon]} checked={value.icon === icon} onChange={() => set({ icon })} /><Icon name={icon} />

@@ -10,7 +10,7 @@ Ekibi şemadan düzenlersin: ajan, yönetici, departman ve kendi rolünü ekle, 
 
 "Bağlantılar" ekranından Claude Code ve Codex oturumunu, Anthropic, OpenAI ve Gemini API'lerini, OpenAI uyumlu servisleri ve yerel modelleri kullanırsın. Codex ve OpenAI için Codex CLI kurulu olmalıdır. Aynı ekrandaki "Seviyeler", zorluk seviyelerine model ve modellere fiyat verir. İş başına bütçe, orkestratörün ayarlarındadır. Tahminidir ve yalnızca API anahtarıyla yapılan harcamayı sayar.
 
-"Görevler" ekranı süren işin görevlerini ve bağımlılıklarını, "Geçmiş" ekranı eski işleri gösterir. Eski bir işi şemada yeniden oynatabilirsin. Başarısız olan görev için yöneticisi yeniden dener, daha güçlü model seçer veya görevi böler.
+"İş akışı" ekranı her görevin ajanını, rolünü, durumunu ve planlanan zamanını pano, liste veya zaman çizelgesinde gösterir. Çalışma biçimini (serbest, Kanban, Scrum) oradan seçersin. "Geçmiş" ekranı eski işleri gösterir. Eski bir işi şemada yeniden oynatabilirsin. Başarısız olan görev için yöneticisi yeniden dener, daha güçlü model seçer veya görevi böler.
 
 Kontrol komutları projeden bulunur ve ilk işte onayına sunulur. Sohbetin altındaki "Kontroller" düğmesinden değiştirebilirsin.
 

@@ -2,6 +2,9 @@
 @import '@xyflow/react/dist/base.css';
 
 @theme inline {
+  --color-frame: var(--frame);
+  --color-rule: var(--rule);
+  --color-control: var(--control);
   --color-ground: var(--ground);
   --color-surface: var(--surface);
   --color-raised: var(--raised);
@@ -13,72 +16,100 @@
   --color-revise: var(--revise);
   --color-ask: var(--ask);
   --color-danger: var(--danger);
-  --color-petrol: var(--petrol);
+  --color-accent: var(--accent);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
   --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
 }
 
 :root {
   color-scheme: dark;
-  --ground: #15171b;
-  --surface: #1c1f24;
-  --raised: #252930;
-  --line: #353a43;
-  --ink: #e8e9ec;
-  --soft: #a2a8b4;
+  /* Çerçeve (üst çubuk ve dosyalar), üstündeki yaprak ve yapraktaki çukur alan. */
+  --frame: #0a0b0d;
+  --ground: #0f1012;
+  --surface: #151619;
+  --raised: #202226;
+  --rule: #222428;
+  --line: #2c2e33;
+  --control: #3b3e45;
+  --ink: #f1f2f4;
+  --soft: #a5a9b1;
   --assign: #6aa8ff;
   --deliver: #5fd39a;
   --revise: #f3a35c;
   --ask: #b99bff;
   --danger: #ff8a80;
-  --petrol: #45b3c4;
+  --accent: #00c8f5;
+  --brand: #00c8f5;
+  --primary: #00c8f5;
+  --on-primary: #0b1228;
 }
 :root[data-theme='light'] {
   color-scheme: light;
-  --ground: #eef0f2;
-  --surface: #fafbfb;
-  --raised: #e4e7ea;
-  --line: #c9ced5;
-  --ink: #1d2127;
-  --soft: #565e6b;
+  --frame: #eef1f5;
+  --ground: #f4f6f8;
+  --surface: #ffffff;
+  --raised: #eaedf1;
+  --rule: #eceef2;
+  --line: #dfe3e9;
+  --control: #c8cdd6;
+  --ink: #0b1228;
+  --soft: #545b6d;
   --assign: #1c5dbb;
   --deliver: #117042;
   --revise: #9a4e0a;
   --ask: #6d48c9;
   --danger: #b3261e;
-  --petrol: #0b6b7d;
+  --accent: #00648a;
+  --primary: #0b1228;
+  --on-primary: #ffffff;
 }
 
 html, body, #root { height: 100%; }
-body { @apply bg-ground font-sans text-sm text-ink; }
+body { @apply bg-frame font-sans text-sm text-ink; accent-color: var(--accent); caret-color: var(--accent); scrollbar-color: var(--line) transparent; }
+::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 
 @layer base {
   button:not(:disabled) { cursor: pointer; }
   button:disabled { @apply cursor-not-allowed opacity-50; }
-  :focus-visible { outline: 2px solid var(--assign); outline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
 
 @layer components {
-  .btn { @apply rounded-md border border-line bg-raised px-3 py-1.5 font-medium transition-colors enabled:hover:border-soft; }
-  .field { @apply min-w-0 rounded-md border border-line bg-ground px-2 py-1.5 placeholder:text-soft disabled:opacity-60; }
-  .btn-main { @apply rounded-md bg-ink px-3 py-1.5 font-medium text-ground transition-opacity enabled:hover:opacity-85; }
+  .btn { @apply min-h-8 rounded-md border border-control bg-surface px-3 py-1 font-medium transition-colors enabled:hover:bg-raised; }
+  .field { @apply min-h-8 min-w-0 rounded-md border border-control bg-surface px-2.5 py-1 placeholder:text-soft disabled:opacity-60; }
+  select.field {
+    @apply appearance-none pr-7;
+    background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23858a94' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center;
+  }
+  .btn-main { @apply min-h-8 rounded-md bg-primary px-3 py-1 font-medium text-on-primary transition-opacity enabled:hover:opacity-85; }
+  .icon-btn { @apply flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-1.5 text-soft transition-colors hover:bg-raised hover:text-ink; }
+  /* Durum: kendi renginin açık tonu üstünde aynı renk yazı. */
+  .pill { @apply inline-block flex-none rounded px-1.5 text-xs leading-5 font-medium whitespace-nowrap; background: color-mix(in srgb, currentColor 11%, transparent); }
 }
 
 /* Sağ paneldeki ekip ağacı. Çizgi, yöneticinin simgesinin ortasından iner. */
-.tree-icon { @apply flex size-7 shrink-0 items-center justify-center rounded-md border border-line bg-surface; }
-.tree-branch { margin-left: 23px; }
+.tree-icon { @apply flex size-5 shrink-0 items-center justify-center; }
+.tree-branch { margin-left: 19px; }
 .tree-branch > .tree-item { position: relative; padding-left: 15px; }
 .tree-branch > .tree-item::before {
-  content: ''; position: absolute; left: 0; top: 0; width: 23px; height: 25px;
-  border: solid var(--line); border-width: 0 0 1.5px 1.5px; border-bottom-left-radius: 8px;
+  content: ''; position: absolute; left: 0; top: 0; width: 20px; height: 24px;
+  border: solid var(--control); border-width: 0 0 1px 1px; border-bottom-left-radius: 6px;
 }
 .tree-branch > .tree-item:not(:last-child)::after {
-  content: ''; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1.5px solid var(--line);
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--control);
 }
 .tree-branch > .tree-item[data-active='true']::before { border-color: var(--assign); z-index: 1; }
 
 /* Kenarlar */
-.edge-path { stroke: var(--line); stroke-width: 1.5; fill: none; transition: stroke 300ms; }
-.edge-path[data-active='true'] { stroke: color-mix(in srgb, var(--kind) 55%, var(--line)); stroke-width: 2; }
+.edge-path { stroke: var(--control); stroke-width: 1.5; fill: none; transition: stroke 300ms; }
+.edge-path[data-active='true'] { stroke: color-mix(in srgb, var(--kind) 70%, var(--control)); stroke-width: 2; }
+
+.react-flow__controls { display: flex; margin: 12px; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.react-flow__controls-button { display: flex; width: 28px; height: 28px; align-items: center; justify-content: center; color: var(--soft); }
+.react-flow__controls-button:hover { background: var(--raised); color: var(--ink); }
+.react-flow__controls-button svg { width: 12px; max-height: 12px; fill: currentColor; }
+.react-flow__attribution { padding: 0 16px 6px; background: none; font-size: 12px; }
 
 /* Hüzme: yalnızca offset-distance ve opacity değişir. */
 .beam-dot {

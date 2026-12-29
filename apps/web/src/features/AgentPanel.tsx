@@ -62,7 +62,7 @@ export function AgentPanel({ agent, workspace }: { agent: Agent; workspace: Work
   for (let up = agents.find((a) => a.id === agent.managerId); up; up = agents.find((a) => a.id === up!.managerId)) chain.unshift(up);
   return (
     <>
-      <div className="flex items-center justify-between px-4 pt-4">
+      <div className="flex items-center justify-between px-4 pt-2.5">
         <h2 className="text-base font-semibold">{agent.name}</h2>
         <button type="button" aria-label={tr.close} onClick={() => select(null)} className="p-1 text-soft hover:text-ink"><Icon name="close" /></button>
       </div>
@@ -75,7 +75,7 @@ export function AgentPanel({ agent, workspace }: { agent: Agent; workspace: Work
         </nav>
       )}
       <Tabs id="ajan" label={tr.agentTabs} items={(Object.keys(tr.tabs) as Tab[]).map((id) => ({ id, label: tr.tabs[id] }))} value={tab} onChange={setTab}
-        className="mt-3 flex justify-between border-b border-line px-4" item={(on) => `-mb-px border-b-2 pb-2 ${on ? 'border-ink' : 'border-transparent text-soft hover:text-ink'}`} />
+        className="mt-3 flex justify-between border-b border-line px-4" item={(on) => `-mb-px border-b-2 pb-2 ${on ? 'border-accent font-semibold' : 'border-transparent text-soft hover:text-ink'}`} />
       <div {...tabPanel('ajan', tab)} className="p-4">
         {tab === 'model' ? <ModelPanel agent={agent} agents={agents} /> : tab === 'settings' ? <AgentSettings agent={agent} workspace={workspace} /> : tab === 'task' ? <TaskTab agent={agent} /> : tab === 'activity' ? <ActivityTab agent={agent} /> : <ContextPanel agent={agent} sample={project.sample} />}
       </div>

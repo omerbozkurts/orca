@@ -23,6 +23,8 @@ interface State {
   beams: BeamQueues;
   card: HandoffCard | null;
   selected: string | null;
+  /** İş akışında seçili görev. Doluysa sağ panel onu gösterir. */
+  task: string | null;
   error: string | null;
   /** Orca açıldığından beri diskte değişen dosyalar. */
   files: FileChange[];
@@ -49,6 +51,7 @@ interface State {
   openFile: (projectId: string, path: string) => void;
   closeFile: (projectId: string, path: string) => void;
   select: (agentId: string | null) => void;
+  setTask: (taskId: string | null) => void;
   endBeam: (edge: string, id: string) => void;
   showCard: (card: HandoffCard) => void;
   hideCard: (force?: boolean) => void;
@@ -73,6 +76,7 @@ export const makeStore = (readOnly = false) => createStore<State>((set, get) => 
   beams: {},
   card: null,
   selected: null,
+  task: null,
   error: null,
   files: [],
   tab: 'team',
@@ -104,7 +108,8 @@ export const makeStore = (readOnly = false) => createStore<State>((set, get) => 
     const next = active === path ? rest[Math.min(open.indexOf(path), rest.length - 1)] ?? null : active;
     return { code: { ...s.code, [projectId]: { open: rest, active: next } } };
   }),
-  select: (selected) => set({ selected }),
+  select: (selected) => set({ selected, task: null }),
+  setTask: (task) => set({ task }),
   endBeam: (edge, id) => set((s) => ({ beams: advance(s.beams, edge, id) })),
   showCard: (card) => set((s) => (s.card?.pinned && !card.pinned ? s : { card })),
   hideCard: (force) => set((s) => (s.card?.pinned && !force ? s : { card: null })),
@@ -116,7 +121,7 @@ export const makeStore = (readOnly = false) => createStore<State>((set, get) => 
     let closed = false;
     let historyEnd = Infinity;
     let history: OrcaEvent[] = [];
-    set({ view: { ...emptyRunView(), lastSeq: afterSeq }, beams: {}, card: null, files: [], selected: null, connected: false, dialog: null, cursor: null, replay: null });
+    set({ view: { ...emptyRunView(), lastSeq: afterSeq }, beams: {}, card: null, files: [], selected: null, task: null, connected: false, dialog: null, cursor: null, replay: null });
 
     const receive = (event: OrcaEvent) => {
       // Geçmiş tek seferde uygulanır ve hüzme oynatmaz.

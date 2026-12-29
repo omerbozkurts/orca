@@ -620,18 +620,20 @@ Durum yalnızca renkle değil, simge ve metinle de belirtilir.
 | **Kod** | Salt okunur, renklendirilmiş kod ve dosyanın yapı listesi |
 | **Bağlantılar** | CLI oturumlarının durumu, API ekleme, modelleri kontrol etme |
 | **Organizasyon düzenleme** | Ekleme, sürükleme, yönetici katmanı, şablonlar |
-| **Görevler** | Aynı işin liste ve bağımlılık görünümü. Satır seçilince ayrıntısı ve bağlı görevleri açılır |
+| **İş akışı** | Süren işin görevleri: ajan, rol, durum, planlanan ve gerçekleşen zaman. Pano (yalnızca işin yapıldığı görevler), liste ve zaman çizelgesi görünümü, ajan ve sprint süzgeci, çalışma biçimi seçimi. Görev seçilince ayrıntısı ve bağlı görevleri sağ panelde açılır. Kart sürüklenmez, durumu motor değiştirir |
 | **Değişiklikler** | Dosya farkları, görev ve ajan bazında, son onay |
 | **Geçmiş** | Projenin bütün işleri (sonuç, süre, token, tahmini ücret). Seçilen iş aynı şemada tekrar oynatılır: başlat, duraklat, hız, zaman çizgisi. Canlı durumdan ayrıdır, süren işi etkilemez |
 | **Ayarlar** | Eşzamanlı oturum sınırları. Model eşleme Bağlantılar'da, izinler ajan panelinde, bütçe proje seçeneklerindedir |
 
-**Dosya renkleri** (öncelik sırasıyla, üst klasörlere de yansır): petrol mavisi = ajan şu an üzerinde çalışıyor, turuncu = son işte yapay zekâ değiştirdi, yeşil = Orca açıldığından beri diskte değişti. Renge ek olarak yazı da gösterilir. İlk ikisinin kaynağı `file.activity` olayı, yeşilin kaynağı klasör izleyicisidir. `node_modules` gibi klasörler izlenmez.
+**Dosya renkleri** (öncelik sırasıyla, kapalı klasörde yazıyla belirtilir): camgöbeği = ajan şu an üzerinde çalışıyor, turuncu = son işte yapay zekâ değiştirdi, yeşil = Orca açıldığından beri diskte değişti. Renge ek olarak yazı da gösterilir. İlk ikisinin kaynağı `file.activity` olayı, yeşilin kaynağı klasör izleyicisidir. `node_modules` gibi klasörler izlenmez.
 
 **Proje ekleme:** Tarayıcı, sürüklenen klasörün gerçek yolunu vermez. Bu yüzden klasör, sunucunun sağladığı bir klasör seçiciyle veya yol yapıştırarak eklenir. Dosyalar kopyalanmaz. Gerçek sürükle-bırak, istenirse masaüstü paketiyle gelir (Faz 8).
 
 ### 10.5 Görsel dil
 
-Koyu tema varsayılan, açık tema mevcut. Sakin ve düşük kontrastlı zemin, dikkat yalnızca etkin ajan ve hüzmelerde. Arayüz dili Türkçe, metinler çeviriye uygun tek dosyada. Uzak zoom'da kartlar sadeleşir, departmanlar daraltılabilir. Boş, yükleniyor, hata ve bağlantı koptu durumları tasarlanır.
+Yerleşim tek bir yapraktır: üst çubuk ve dosya ağacı aynı tonda geri çekilen bir çerçevedir, iş onun içindeki 12 px köşeli yaprakta yapılır. Yaprağın başlığında işin adı, durumu ve her görevi durum rengiyle gösteren görev şeridi bulunur. Gölge yalnızca yüzen kartlardadır. 1024 pikselden dar pencerede dosyalar ve sağ panel çekmeceye dönüşür.
+
+Kimlik sadedir: nötr zemin, tek vurgu rengi olarak camgöbeği (ana düğme, seçili sekme, seçim). İşaret, yuvarlatılmış bir gövdenin boşluğunda beliren kod ayracıdır: solda orkestratör, sağda ona oturan üç ajan, camgöbeği olan etkin iş (`apps/web/src/Logo.tsx`, dosyalar ve kullanım kuralları `docs/logo/`). Koyu tema varsayılan, açık tema mevcut. Sakin ve düşük kontrastlı zemin, dikkat yalnızca etkin ajan ve hüzmelerde. Arayüz dili Türkçe, metinler çeviriye uygun tek dosyada. Uzak zoom'da kartlar sadeleşir, departmanlar daraltılabilir. Boş, yükleniyor, hata ve bağlantı koptu durumları tasarlanır.
 
 ---
 
@@ -898,6 +900,16 @@ Geçmiş, tekrar oynatma, performans, erişilebilirlik, hata durumları, kullan�
 - Hazırlık komutu görev kopyalarında yalnızca kullanıcı açarsa çalışır, büyük projede her görevi yavaşlatır.
 - Zincirlenmiş salt okunur komutlar (`cd … && pwd`) hâlâ izin ister.
 - Kabul (28 Aralık 2026): 50 ajan ve 20 eşzamanlı hüzmeyle canlı görünüm, yakın plan sürükleme ve tekrar oynatma saniyede 59–60 karedir (`npm run e2e:olcek`, görünmez Edge). İş klavyeyle başlatılıp aktarıldı, WCAG 2.1 AA otomatik taraması (axe) iki temada temizdir. Bütün uçtan uca testler geçer. Haiku ekibinde ilk uzman görevi bilerek düşürüldü, yöneticisi yeniden denetti ve iş aktarıldı. Daha güçlü model ve bölme kararları yalnızca sahte ajanla denendi.
+
+### Faz 7b: Çalışma biçimi, iş akışı ve kimlik
+Kanban ve Scrum, genişletilmiş roller, iş akışı ekranı, tahmini takvim, logo.
+**Kabul:** Kanban sınırı aşılmaz, Scrum'da sprint bitmeden sonraki başlamaz. Her görevin ajanı, rolü ve planlanan zamanı tek ekranda görünür.
+
+**Faz 7b notları**
+
+- Takvim tahmindir, motor görevleri saate göre değil bağımlılık ve kapasiteye göre başlatır. Elle tarih verilemez.
+- Sprintler arasında kullanıcı onayı beklenmez.
+- Kanban ve Scrum yalnızca sahte ajanla denendi.
 
 ### Faz 8: İsteğe bağlı
 Masaüstü paketi, Docker izolasyonu, proje MCP sunucuları, GitHub PR oluşturma.

@@ -19,21 +19,10 @@ import { OrgDialogs } from './features/OrgDialogs.tsx';
 import { ProjectPicker } from './features/ProjectPicker.tsx';
 import { SettingsDialog } from './features/Settings.tsx';
 import { Tabs, tabPanel } from './features/Tabs.tsx';
-import { Tasks } from './features/Tasks.tsx';
+import { TaskPanel, Tasks } from './features/Tasks.tsx';
 import { Icon } from './icons.tsx';
 import { act, useStore } from './store/workspace.ts';
 import { tr } from './tr.ts';
-
-function Footer() {
-  const approvals = useStore((s) => s.view.approvals.length);
-  const last = useStore((s) => s.view.log.at(-1)?.text);
-  return (
-    <footer className="flex h-7 items-center gap-4 border-t border-line bg-surface px-4 text-xs text-soft">
-      <span className={approvals ? 'font-semibold text-revise' : ''}>{tr.pendingApprovals(approvals)}</span>
-      {last && <span className="truncate">{tr.lastEvent(last)}</span>}
-    </footer>
-  );
-}
 
 function Notices({ agents }: { agents: Agent[] }) {
   const silent = useStore((s) => s.view.silent);
@@ -49,15 +38,15 @@ function Notices({ agents }: { agents: Agent[] }) {
   }, [connected]);
   return (
     <div role="status">
-      {!connected && late && <p className="border-b border-line bg-raised px-4 py-1.5">{tr.reconnecting}</p>}
+      {!connected && late && <p className="bg-raised px-4 py-1.5">{tr.reconnecting}</p>}
       {run && Object.entries(silent).map(([id, minutes]) => (
-        <p key={id} className="flex items-center gap-3 border-b border-revise bg-raised px-4 py-1.5">
+        <p key={id} className="flex items-center gap-3 bg-revise/10 px-4 py-1.5">
           {tr.silent(agents.find((a) => a.id === id)?.name ?? id, minutes)}
           <button type="button" className="underline" onClick={() => void act(() => api.control(run, 'pause'))}>{tr.pause}</button>
         </p>
       ))}
       {error && (
-        <p className="flex items-center gap-3 border-b border-danger bg-raised px-4 py-1.5">
+        <p className="flex items-center gap-3 bg-danger/10 px-4 py-1.5">
           {error}<button type="button" aria-label={tr.close} onClick={() => setError(null)}><Icon name="close" size={14} /></button>
         </p>
       )}
@@ -93,8 +82,8 @@ function Overview({ workspace }: { workspace: Workspace }) {
   return (
     <>
       <Tabs id="ozet" label={tr.overview} items={[{ id: 'models', label: tr.modelsTab }, { id: 'tokens', label: tr.tokensTab }]} value={tab} onChange={setTab}
-        className="flex gap-4 border-b border-line px-4 pt-3" item={(on) => `-mb-px border-b-2 pb-2 ${on ? 'border-ink font-semibold' : 'border-transparent text-soft hover:text-ink'}`} />
-      <div {...tabPanel('ozet', tab)} className={tab === 'models' ? 'px-2 py-4' : 'p-4'}>{tab === 'models' ? <ModelOverview agents={agents} departments={workspace.departments} /> : <ContextOverview projectId={project.id} agents={agents} />}</div>
+        className="flex h-12 items-stretch gap-4 border-b border-line px-4" item={(on) => `-mb-px border-b-2 ${on ? 'border-accent font-semibold' : 'border-transparent text-soft hover:text-ink'}`} />
+      <div {...tabPanel('ozet', tab)} className={tab === 'models' ? 'px-2 py-3' : 'p-4'}>{tab === 'models' ? <ModelOverview agents={agents} departments={workspace.departments} /> : <ContextOverview projectId={project.id} agents={agents} />}</div>
     </>
   );
 }
@@ -127,32 +116,49 @@ function WorkspaceView({ workspace }: { workspace: Workspace }) {
     if (orgSeq) void client.invalidateQueries({ queryKey: ['workspace', project.id] });
   }, [client, orgSeq, project.id]);
   const agent = agents.find((a) => a.id === selected);
+  const task = useStore((s) => (s.task ? s.view.tasks[s.task] : undefined));
+  // Dar pencerede dosyalar ve sağ panel çekmeceye dönüşür.
+  const [drawer, setDrawer] = useState<'files' | 'panel' | null>(null);
+  const select = useStore((s) => s.select);
+  const setTask = useStore((s) => s.setTask);
+  const detail = tab === 'tasks' && task ? task.id : selected;
+  const [shown, setShown] = useState(detail);
+  if (detail !== shown) {
+    setShown(detail);
+    setDrawer(detail ? 'panel' : null);
+  }
+  const closeDrawer = () => {
+    if (drawer === 'panel') { setTask(null); select(null); }
+    setDrawer(null);
+  };
 
   return (
     <>
-      <div className="grid min-h-0 grid-cols-[minmax(200px,250px)_minmax(0,1fr)_minmax(290px,340px)]">
-        <FileTree projectId={project.id} agents={agents} />
+      <div className="grid min-h-0 lg:grid-cols-[236px_minmax(0,1fr)]">
+        <FileTree projectId={project.id} agents={agents} open={drawer === 'files'} />
+        <div className="grid min-h-0 min-w-0 overflow-hidden border-line bg-surface max-lg:border-t lg:mr-2 lg:mb-2 lg:grid-cols-[minmax(0,1fr)_320px] lg:rounded-xl lg:border">
         <div className="flex min-h-0 min-w-0 flex-col">
-          <RunBar sample={project.sample} />
+          <RunBar project={project} onDrawer={setDrawer} />
           <Notices agents={agents} />
           <main className="relative min-h-0 flex-1">
             <div {...tabPanel('gorunum', tab)} className="h-full">
               <Boundary key={tab}>
-                {tab === 'code' ? <CodeView projectId={project.id} agents={agents} /> : tab === 'changes' ? <Changes /> : tab === 'tasks' ? <Tasks agents={agents} />
+                {tab === 'code' ? <CodeView projectId={project.id} agents={agents} /> : tab === 'changes' ? <Changes /> : tab === 'tasks' ? <Tasks workspace={workspace} />
                   : tab === 'history' ? <History project={project} /> : <OrgCanvas workspace={workspace} />}
               </Boundary>
             </div>
           </main>
           <div role="separator" aria-orientation="horizontal" aria-label={tr.resizeChat} aria-valuenow={height} aria-valuemin={MIN} tabIndex={0} {...handle}
-            className="h-1.5 shrink-0 cursor-row-resize touch-none border-t border-line bg-surface transition-colors hover:bg-raised" />
+            className="relative z-1 -mb-1.5 h-1.5 shrink-0 cursor-row-resize touch-none border-t border-line transition-colors hover:bg-raised" />
           <div className="shrink-0" style={{ height }}><Chat project={project} agents={agents} /></div>
         </div>
         {/* Panel ayrı katmandadır. Olmazsa her hüzme karesinde panel de boyanır ve 50 ajanda kare hızı 45'e düşer. */}
-        <aside className="overflow-y-auto will-change-transform border-l border-line bg-surface">
-          {tab === 'history' && replay ? <ReplayPanel replay={replay} /> : agent ? <AgentPanel key={agent.id} agent={agent} workspace={workspace} /> : <Overview workspace={workspace} />}
+        <aside className={`overflow-y-auto border-line bg-surface will-change-transform max-lg:fixed max-lg:inset-y-0 max-lg:right-0 max-lg:z-30 max-lg:w-80 lg:border-l ${drawer === 'panel' ? '' : 'max-lg:hidden'}`}>
+          {tab === 'history' && replay ? <ReplayPanel replay={replay} /> : tab === 'tasks' && task ? <TaskPanel task={task} agents={agents} /> : agent ? <AgentPanel key={agent.id} agent={agent} workspace={workspace} /> : <Overview workspace={workspace} />}
         </aside>
+        </div>
+        {drawer && <button type="button" aria-label={tr.close} className="fixed inset-0 z-20 bg-black/40 lg:hidden" onClick={closeDrawer} />}
       </div>
-      <Footer />
       <HandoffCard agents={agents} />
       <OrgDialogs workspace={workspace} />
     </>
@@ -201,7 +207,7 @@ function Shell({ projects }: { projects: Project[] }) {
   };
 
   return (
-    <div className="grid h-full grid-rows-[auto_minmax(0,1fr)_auto]">
+    <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]">
       <Header projects={open} active={current?.id ?? null} onSelect={select} onClose={close} onConnections={() => setConnections(true)} onSettings={() => setSettings(true)} />
       {current ? <ProjectWorkspace key={current.id} id={current.id} /> : <ProjectPicker projects={projects} onOpen={(p) => void opened(p)} />}
       {settings && <SettingsDialog onClose={() => setSettings(false)} />}

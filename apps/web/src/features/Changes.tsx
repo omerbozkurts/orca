@@ -26,7 +26,7 @@ export function Changes() {
       {data.truncated && <p className="text-revise">{tr.diffCut}</p>}
       {data.files.map((f, i) => (
         <section key={f.path} aria-label={f.path} className="overflow-hidden rounded-lg border border-line">
-          <h3 className="flex gap-3 bg-raised px-3 py-1.5">
+          <h3 className="flex gap-3 border-b border-line bg-ground px-3 py-1.5">
             <span className="min-w-0 flex-1 truncate font-semibold">{f.path}</span>
             <span className="text-deliver tabular-nums">+{f.added}</span><span className="text-danger tabular-nums">-{f.removed}</span>
           </h3>

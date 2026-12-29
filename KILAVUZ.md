@@ -25,14 +25,28 @@ Küçük işlerde sohbetin altındaki "İşi yapacak" listesinden tek bir ajan s
 | Ekran | Ne gösterir |
 |---|---|
 | Ekip | Ajanların şeması, kimin çalıştığı ve aralarındaki aktarımlar |
-| Görevler | Görevlerin listesi, durumu, süresi ve hangi görevin hangisini beklediği |
+| İş akışı | Hangi ajanın hangi rolde neyi yaptığı, görevlerin durumu ve planlanan zamanı |
 | Kod | Seçtiğin dosyanın içeriği ve yapısı |
 | Değişiklikler | Aktarılmayı bekleyen değişiklikler ve kalite raporu |
 | Geçmiş | Projedeki bütün işler. **Oynat** ile bir işi baştan izlersin |
 
-Şemadaki mavi hüzme görev verildiğini, yeşil teslim edildiğini, turuncu düzeltme istendiğini gösterir. Dosya ağacında petrol mavisi şu an çalışılan, turuncu yapay zekânın değiştirdiği, yeşil bu oturumda değişen dosyadır.
+Şemadaki mavi hüzme görev verildiğini, yeşil teslim edildiğini, turuncu düzeltme istendiğini gösterir. Dosya ağacında camgöbeği şu an çalışılan, turuncu yapay zekânın değiştirdiği, yeşil bu oturumda değişen dosyadır.
 
 Bir işi yeniden oynatmak model çalıştırmaz ve süren işi etkilemez. Uzun beklemeler kısaltılır.
+
+## İş akışını izlemek
+
+**İş akışı** ekranının üç görünümü vardır: **Pano** görevleri durumuna göre sütunlara dizer, **Liste** hepsini ajanı, rolü, planlanan zamanı ve süresiyle sıralar, **Zaman çizelgesi** planı çerçeve, gerçekleşeni dolu çubuk olarak gösterir. Bir göreve tıklayınca sağda ayrıntısı, beklediği ve onu bekleyen görevler açılır.
+
+Planlanan zaman tahmindir. Başta kaba bir varsayıma, birkaç görev bittikten sonra senin projelerindeki hıza dayanır. Plandan sapan görevde ne kadar geciktiği yazar. Kartlar sürüklenmez, durumlar ajanlar çalıştıkça değişir.
+
+Aynı ekranın sağ üstünden çalışma biçimini seçersin:
+
+| Biçim | Nasıl çalışır |
+|---|---|
+| Serbest | Hazır olan görev hemen başlar |
+| Kanban | Aynı anda yapılan görev sayısını sen sınırlarsın. Sınırı iş sürerken de değiştirebilirsin |
+| Scrum | Orkestratör işi sprintlere böler, bir sprint bitmeden sonraki başlamaz. Planı onaylamadan önce seçilmelidir |
 
 ## Ekibi düzenlemek
 

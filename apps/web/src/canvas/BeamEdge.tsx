@@ -58,7 +58,7 @@ export const BeamEdge = memo(function BeamEdge(props: EdgeProps<Edge<{ name: str
         {name && props.data?.insert && (
           <button
             type="button" tabIndex={tabIndex} aria-label={tr.addManagerAbove(name)} title={tr.addManagerAbove(name)}
-            className="nodrag nopan pointer-events-auto absolute flex size-4 items-center justify-center rounded-full border border-line bg-surface text-soft opacity-60 transition-opacity hover:border-petrol hover:text-petrol hover:opacity-100 focus-visible:opacity-100"
+            className="nodrag nopan pointer-events-auto absolute flex size-4 items-center justify-center rounded-full border border-line bg-surface text-soft opacity-60 transition-opacity hover:border-accent hover:text-accent hover:opacity-100 focus-visible:opacity-100"
             style={{ transform: `translate(-50%, -50%) translate(${plus.x}px, ${plus.y}px)` }}
             onClick={() => setDialog({ kind: 'agent', managerId: source, above: id })}
           ><Icon name="plus" size={10} /></button>

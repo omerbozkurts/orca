@@ -1,4 +1,4 @@
-import type { AgentStatus, ApiFormat, CheckResult, ContextItem, HandoffKind, Permission, QualityReport, RoleIcon, RunStatus, Severity, TaskStatus, Tier } from '@orca/shared';
+import type { AgentStatus, ApiFormat, CheckResult, ContextItem, HandoffKind, Permission, QualityReport, Method, RoleArea, RoleIcon, RunStatus, Severity, TaskStatus, Tier } from '@orca/shared';
 
 /** Arayüz metinleri tek yerde durur, çeviri bu dosyanın eşleniğiyle yapılır. */
 export const tr = {
@@ -103,14 +103,29 @@ export const tr = {
   folderPath: 'Klasör yolu', folderPlaceholder: 'Klasör yolunu yapıştır veya aşağıdan seç', places: 'Bilgisayar', up: 'Üst klasör',
   openFolder: 'Bu klasörü aç', noFolders: 'Burada başka klasör yok.',
   files: 'Dosyalar', emptyFolder: 'Klasör boş',
-  mark: { active: 'çalışılıyor', ai: 'yapay zekâ', added: 'yeni', modified: 'değişti' },
+  mark: { active: 'çalışılıyor', ai: 'YZ', added: 'yeni', modified: 'değişti' },
   activeHint: (n: string) => `${n} şu an burada`, aiHint: (n: string) => `${n} değiştirdi`,
-  legend: { active: 'Şu an çalışılan', ai: 'Yapay zekânın değiştirdiği', changed: 'Bu oturumda değişen' },
-  views: { team: 'Ekip', tasks: 'Görevler', code: 'Kod', changes: 'Değişiklikler', history: 'Geçmiş' }, viewsLabel: 'Görünüm', overview: 'Ekip özeti', agentTabs: 'Ajan ayrıntıları',
+  timelineKey: { plan: 'Planlanan', real: 'Gerçekleşen', now: 'Şimdi' }, columnEmpty: 'Görev yok',
+  views: { team: 'Ekip', tasks: 'İş akışı', code: 'Kod', changes: 'Değişiklikler', history: 'Geçmiş' }, viewsLabel: 'Görünüm', overview: 'Ekip özeti', agentTabs: 'Ajan ayrıntıları',
   canvasKeys: 'Ok tuşlarıyla ajanlar arasında gezilir, Enter ayrıntıları açar, Home orkestratöre döner.',
   viewFailed: 'Bu görünüm açılırken hata oluştu.',
 
-  tasksEmpty: 'Görevler, bir iş başlayınca burada listelenir.', waitsFor: 'Beklediği', blocks: 'Bunu bekleyen', showAgent: (n: string) => `${n} ajanını göster`,
+  workflowModes: 'İş akışı görünümü', workflowMode: { board: 'Pano', list: 'Liste', timeline: 'Zaman çizelgesi' },
+  columns: { waiting: 'Bekliyor', ready: 'Hazır', doing: 'Yapılıyor', review: 'İncelemede', over: 'Bitti' },
+  method: 'Çalışma biçimi', methods: { free: 'Serbest', kanban: 'Kanban', scrum: 'Scrum' } satisfies Record<Method, string>,
+  methodHint: {
+    free: 'Serbest biçimde hazır olan görev hemen başlar.',
+    kanban: 'Kanban’da aynı anda yapılan görev sayısı sınırlıdır, biri bitince sıradaki başlar.',
+    scrum: 'Scrum’da iş sprintlere bölünür. Bir sprint bitmeden sonraki başlamaz.',
+  } satisfies Record<Method, string>,
+  wip: (n: number) => `Süren ${n} /`, wipLimit: 'Aynı anda yapılan görev sınırı', wipHint: 'Yeni sınır süren işe de hemen uygulanır.',
+  task: 'Görev', agent: 'Ajan', agentAndRole: 'Ajan ve rolü', status: 'Durum', planned: 'Planlanan', actual: 'Gerçekleşen', duration: 'Süre', unplanned: 'Planlanmadı',
+  complexity: 'Büyüklük', points: (n: number) => `${n} puan`, sprint: (n: number) => `Sprint ${n}`, sprintLabel: 'Sprint', partOf: 'Üst görevi', late: (t: string) => `${t} gecikti`,
+  allAgents: 'Bütün ajanlar', allSprints: 'Bütün sprintler', filterAgent: 'Ajana göre süz', filterSprint: 'Sprinte göre süz',
+  timelineEmpty: 'Zaman çizelgesi, plan onaylanıp görevler dağıtılınca dolar.',
+  basis: (n: number) => (n ? `Planlanan zamanlar, son ${n} görevin hızından çıkarılan tahmindir.` : 'Planlanan zamanlar kaba tahmindir. Birkaç görev bitince senin projelerindeki hıza göre hesaplanır.'),
+  basisSample: 'Planlanan zamanlar simülasyonun hızına göredir.',
+  tasksEmpty: 'Bir iş başlayınca görevler, kimin yaptığı ve planlanan zamanı burada görünür.', waitsFor: 'Beklediği', blocks: 'Bunu bekleyen', showAgent: (n: string) => `${n} ajanını göster`,
 
   historyEmpty: 'Bu projede henüz iş yok.', historyLoading: 'Geçmiş yükleniyor', tokenCount: (n: string) => `${n} token`,
   play: 'Oynat', pausePlay: 'Oynatmayı duraklat', playRun: (r: string) => `${r} işini oynat`, backToHistory: 'Geçmiş listesine dön', replaying: 'Tekrar oynatma',
@@ -150,7 +165,8 @@ export const tr = {
   addAgent: 'Ajan ekle', addManagerAbove: (n: string) => `${n} üstüne yönetici ekle`, departments: 'Departmanlar', roles: 'Roller', templates: 'Şablonlar',
   insertHint: (up: string, down: string) => `Yeni yönetici ${up} ile ${down} arasına girer.`, insertTitle: 'Araya yönetici ekle',
   role: 'Rol', nameHint: 'Boş bırakırsan rolün adı kullanılır', manager: 'Yönetici', department: 'Departman', managersDepartment: 'Yöneticisinin departmanı', noDepartment: 'Departmansız',
-  add: 'Ekle', newRole: 'Yeni rol tanımla', managerRoles: 'Yöneticiler', specialistRoles: 'Uzmanlar', customRoles: 'Senin rollerin',
+  add: 'Ekle', newRole: 'Yeni rol tanımla', customRoles: 'Senin rollerin',
+  roleAreas: { product: 'Ürün ve proje', design: 'Tasarım', software: 'Yazılım', data: 'Veri ve yapay zekâ', ops: 'Altyapı', quality: 'Kalite ve güvenlik', docs: 'İçerik ve belge' } satisfies Record<RoleArea, string>,
   collapse: (d: string) => `${d} departmanını daralt`, expand: (d: string, n: number) => `${d} departmanını aç, ${n} ajan gizli`, hidden: (n: number) => `+${n} ajan`,
   proposed: 'Öneri', dropHint: 'Bağlanacağı yöneticinin üzerine bırak',
   instructions: 'Talimat', instructionsHint: 'Bu ajanın her görevde uyacağı kurallar', permission: 'Yetki',
@@ -176,6 +192,14 @@ export const tr = {
 const compact = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
 export const tokens = (n: number) =>
   n >= 1_000_000 ? `${compact.format(n / 1_000_000)} mn` : n >= 1000 ? `${compact.format(n / 1000)} bin` : String(n);
+
+export const time = (at: string | number, seconds = false) => new Date(at).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', ...(seconds && { second: '2-digit' }) });
+/** 14:20 - 14:35. Bir dakikadan kısa aralıkta saniye, başka günde tarih de yazılır. */
+export const when = (start: string, end?: string) => {
+  const day = new Date(start).toDateString() === new Date().toDateString() ? '' : `${new Date(start).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })} `;
+  const short = !!end && Date.parse(end) - Date.parse(start) < 60_000;
+  return `${day}${time(start, short)}${end ? ` - ${time(end, short)}` : ''}`;
+};
 
 /** 75000 → 1:15 */
 export const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;

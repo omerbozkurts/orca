@@ -86,7 +86,7 @@ function Mapping({ connection: c, models, onDone }: { connection: Connection; mo
     }
   };
   return (
-    <form onSubmit={(e) => void save(e)} className="mt-2 space-y-2 border-l-2 border-line pl-3">
+    <form onSubmit={(e) => void save(e)} className="mt-2 space-y-2 rounded-md bg-frame p-3">
       <datalist id={list}>{models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</datalist>
       <p className="text-xs text-soft">{tr.tiersHint}</p>
       {(Object.keys(tr.tier) as Tier[]).map((t) => (

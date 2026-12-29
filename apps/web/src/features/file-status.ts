@@ -25,5 +25,5 @@ export function fileStatuses(view: RunView, files: FileChange[]): Map<string, Fi
 }
 
 export const markColor: Record<Mark, string> = {
-  active: 'text-petrol', ai: 'text-revise', added: 'text-deliver', modified: 'text-deliver',
+  active: 'text-accent', ai: 'text-revise', added: 'text-deliver', modified: 'text-deliver',
 };

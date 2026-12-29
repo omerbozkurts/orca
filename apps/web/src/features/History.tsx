@@ -38,14 +38,15 @@ function List({ project }: { project: Project }) {
     );
   }
   return (
-    <ul className="h-full overflow-y-auto py-2" data-testid="history">
+    <ul className="h-full overflow-y-auto" data-testid="history">
       {data.map((r) => (
-        <li key={r.id} className="flex items-center gap-4 px-4 py-2 hover:bg-surface">
+        <li key={r.id} className="flex items-center gap-4 border-b border-rule px-4 py-2 hover:bg-ground">
           <div className="min-w-0 flex-1">
             <p className="truncate" title={r.request}>{r.request}</p>
-            <p className="text-xs text-soft"><span className={tone[r.status] ?? 'text-revise'}>{tr.runStatus[r.status]}</span>, {day(r.createdAt)}{facts(r) && `, ${facts(r)}`}</p>
+            <p className="text-xs text-soft">{day(r.createdAt)}{facts(r) && `, ${facts(r)}`}</p>
           </div>
-          <button type="button" className="btn flex items-center gap-1.5 py-1" aria-label={tr.playRun(r.request)} disabled={busy !== null} onClick={() => void play(r.id)}><Icon name="play" size={14} />{tr.play}</button>
+          <span className={`pill ${tone[r.status] ?? 'text-revise'}`}>{tr.runStatus[r.status]}</span>
+          <button type="button" className="btn flex items-center gap-1.5" aria-label={tr.playRun(r.request)} disabled={busy !== null} onClick={() => void play(r.id)}><Icon name="play" size={14} />{tr.play}</button>
         </li>
       ))}
     </ul>
@@ -87,10 +88,10 @@ function Player({ history, project }: { history: RunHistory; project: Project })
       <div className="min-h-0 flex-1" data-paused={!player.playing} style={{ '--speed': player.speed } as CSSProperties}><OrgCanvas workspace={cast} /></div>
       <div className="flex items-center gap-3 border-t border-line bg-surface px-3 py-2">
         <button type="button" className={iconButton} aria-label={player.playing ? tr.pausePlay : tr.play} title={player.playing ? tr.pausePlay : tr.play} onClick={player.toggle}><Icon name={player.playing ? 'pause' : 'play'} size={18} /></button>
-        <input type="range" className="min-w-0 flex-1 accent-petrol" min={0} max={Math.ceil(player.length / 100) * 100} step={100} value={player.time} aria-label={tr.timeline}
+        <input type="range" className="min-w-0 flex-1 accent-accent" min={0} max={Math.ceil(player.length / 100) * 100} step={100} value={player.time} aria-label={tr.timeline}
           aria-valuetext={`${clock(player.time)} / ${clock(player.length)}`} onChange={(e) => player.seek(Number(e.target.value))} />
         <span className="text-xs text-soft tabular-nums">{clock(player.time)} / {clock(player.length)}</span>
-        <select className="field py-0.5" aria-label={tr.speed} value={player.speed} onChange={(e) => player.setSpeed(Number(e.target.value))}>
+        <select className="field" aria-label={tr.speed} value={player.speed} onChange={(e) => player.setSpeed(Number(e.target.value))}>
           {[1, 2, 4, 8].map((s) => <option key={s} value={s}>{s}x</option>)}
         </select>
       </div>

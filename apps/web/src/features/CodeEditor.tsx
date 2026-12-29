@@ -10,7 +10,7 @@ const colors = HighlightStyle.define([
   { tag: [t.keyword, t.modifier, t.operatorKeyword], color: 'var(--ask)' },
   { tag: [t.string, t.special(t.string), t.regexp], color: 'var(--deliver)' },
   { tag: [t.number, t.bool, t.null, t.atom], color: 'var(--revise)' },
-  { tag: [t.typeName, t.className, t.tagName, t.namespace], color: 'var(--petrol)' },
+  { tag: [t.typeName, t.className, t.tagName, t.namespace], color: 'var(--accent)' },
   { tag: [t.function(t.variableName), t.function(t.propertyName), t.attributeName], color: 'var(--assign)' },
   { tag: [t.comment, t.meta], color: 'var(--soft)', fontStyle: 'italic' },
   { tag: t.heading, fontWeight: 'bold' },

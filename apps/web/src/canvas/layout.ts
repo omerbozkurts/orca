@@ -1,7 +1,7 @@
-export const NODE = { width: 192, height: 92 };
+export const NODE = { width: 192, height: 98 };
 /** Kartın çerçeveli bölümünün yüksekliği, altında canlı metin durur. */
-export const CARD = 62;
-const GAP = 32;
+export const CARD = 68;
+const GAP = 16;
 const LEVEL = NODE.height + 40;
 const ROW = NODE.height + 8;
 const INDENT = 28;

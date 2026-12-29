@@ -56,16 +56,45 @@ test('klavyeyle iş yürütülür, aksayan görev kurtarılır, geçmişten oyna
     await shot('sessiz');
   });
 
-  await test.step('görev listesi bağımlılıkları gösterir', async () => {
+  await test.step('iş akışı panoda, listede ve zaman çizelgesinde izlenir', async () => {
     await page.getByRole('tab', { name: 'Ekip', exact: true }).focus();
     await keyboard.press('ArrowRight');
-    await page.getByTestId('tasks').getByRole('button', { name: /Sayfanın uygulanması/ }).press('Enter');
-    await expect(page.getByText('Beklediği')).toBeVisible();
+    const board = page.getByTestId('tasks');
+    const panel = page.getByTestId('task-panel');
+    // Kart görevi, ajanı ve planlanan zamanı ya da süreyi taşır.
+    const done = board.getByRole('region', { name: 'Bitti' }).getByRole('button', { name: /^Ekran tanımı Sayfa tasarımı/ });
+    await expect(done).toContainText('UI/UX Tasarımcısı');
+    await expect(done).toContainText(/\d+ (sn|dk)/);
+    await done.press('Enter');
+    await expect(panel).toContainText('UI/UX Tasarımcısı');
+    await expect(panel.getByText('Üst görevi')).toBeVisible();
+    await shot('pano');
+    await audit(page, 'pano');
+
+    await board.getByRole('tab', { name: 'Pano' }).focus();
+    await keyboard.press('ArrowRight');
+    await board.getByRole('button', { name: /Sayfanın uygulanması/ }).press('Enter');
+    await expect(panel.getByText('Beklediği')).toBeVisible();
+    await expect(panel).toContainText(/Planlanan\d\d[:.]\d\d/);
     await shot('gorevler');
     await audit(page, 'görevler');
-    await page.getByRole('button', { name: 'Sayfa tasarımı', exact: true }).press('Enter');
+    await panel.getByRole('button', { name: 'Sayfa tasarımı', exact: true }).press('Enter');
     await expect(focused).toHaveText(/^Sayfa tasarımı/);
-    await expect(page.getByText('Bunu bekleyen')).toBeVisible();
+    await expect(panel.getByText('Bunu bekleyen')).toBeVisible();
+    await board.getByLabel('Ajana göre süz').selectOption({ label: 'UI/UX Tasarımcısı' });
+    await expect(board.getByRole('button', { name: /Sayfanın uygulanması/ })).toBeHidden();
+    await board.getByLabel('Ajana göre süz').selectOption('');
+
+    await board.getByRole('tab', { name: 'Zaman çizelgesi' }).press('Enter');
+    await expect(board.getByRole('button', { name: /Sayfanın uygulanması/ })).toContainText('Planlanan');
+    await shot('cizelge');
+    await audit(page, 'çizelge');
+
+    await board.getByLabel('Çalışma biçimi').selectOption('kanban');
+    await board.getByLabel('Aynı anda yapılan görev sınırı').selectOption('5');
+    await expect(board.getByLabel('Aynı anda yapılan görev sınırı')).toHaveValue('5');
+    await panel.getByRole('button', { name: /ajanını göster/ }).press('Enter');
+    await expect(page.getByRole('tablist', { name: 'Ajan ayrıntıları' })).toBeVisible();
   });
 
   await test.step('ayarlar açılır, kaydedilir ve odak geri döner', async () => {

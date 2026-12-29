@@ -18,9 +18,9 @@ const FIT = { padding: '16px', maxZoom: 1.1 } as const;
 
 function Toolbar() {
   const setDialog = useStore((s) => s.setDialog);
-  const item = 'rounded px-2 py-1 text-soft hover:bg-raised hover:text-ink';
+  const item = 'h-7 rounded px-2 text-soft hover:bg-raised hover:text-ink';
   return (
-    <Panel position="top-left" className="flex rounded-md border border-line bg-surface p-0.5 text-xs">
+    <Panel position="top-left" className="flex rounded-md border border-line bg-surface p-px text-xs">
       <button type="button" className={`${item} flex items-center gap-1`} onClick={() => setDialog({ kind: 'agent' })}><Icon name="plus" size={13} />{tr.addAgent}</button>
       {(['departments', 'roles', 'templates'] as const).map((kind) => (
         <button key={kind} type="button" className={item} onClick={() => setDialog({ kind })}>{tr[kind]}</button>
@@ -150,8 +150,8 @@ export const OrgCanvas = memo(function OrgCanvas({ workspace }: { workspace: Wor
       onPaneClick={() => { store.getState().hideCard(true); }}
       onMoveStart={() => { store.getState().hideCard(true); }}
     >
-      <Background color="var(--line)" gap={28} size={1} />
-      <Controls showInteractive={false} />
+      <Background bgColor="var(--ground)" color="transparent" />
+      <Controls showInteractive={false} orientation="horizontal" />
       {!readOnly && <Toolbar />}
       {!readOnly && agents.length === 1 && !proposals.length && <Panel position="bottom-center" className="max-w-sm text-center text-soft">{tr.emptyTeam}</Panel>}
       {drag && <Panel position="bottom-center" className="rounded-md border border-line bg-surface px-3 py-1 text-xs">{tr.dropHint}</Panel>}

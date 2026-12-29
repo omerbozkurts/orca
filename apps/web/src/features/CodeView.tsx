@@ -24,7 +24,7 @@ function OpenFile({ projectId, path, agents }: { projectId: string; path: string
   if (note) return <p className="p-6 text-soft">{note}</p>;
   if (content === null) return null;
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_200px]">
+    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_200px] max-md:grid-cols-1 max-md:[&>section]:hidden">
       <div className="flex min-h-0 min-w-0 flex-col">
         <p className="flex justify-between gap-3 px-3 py-1.5 text-xs text-soft">
           <span className="truncate">{path.split('/').join(' / ')}</span>
@@ -63,7 +63,7 @@ export function CodeView({ projectId, agents }: { projectId: string; agents: Age
         {open.map((path) => {
           const status = statuses.get(path);
           return (
-            <span key={path} className={`flex shrink-0 items-center border-r border-line ${path === active ? 'bg-raised' : ''}`}>
+            <span key={path} className={`flex shrink-0 items-center border-r border-line ${path === active ? 'bg-ground' : ''}`}>
               <button type="button" title={path} aria-current={path === active || undefined} onClick={() => openFile(projectId, path)}
                 className={`py-1.5 pl-3 ${status ? markColor[status.mark] : path === active ? '' : 'text-soft'}`}>{nameOf(path)}</button>
               <button type="button" aria-label={tr.closeFile(nameOf(path))} onClick={() => closeFile(projectId, path)} className="px-2 text-soft hover:text-ink"><Icon name="close" size={12} /></button>
