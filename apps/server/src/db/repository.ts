@@ -128,6 +128,12 @@ export class Repository {
   setChecks(projectId: string, checks: Checks) {
     this.#run('UPDATE projects SET checks = ? WHERE id = ?', JSON.stringify(checks), projectId);
   }
+  launch(projectId: string) {
+    return (this.#get('SELECT launch FROM projects WHERE id = ?', projectId)?.launch ?? null) as string | null;
+  }
+  setLaunch(projectId: string, command: string | null) {
+    this.#run('UPDATE projects SET launch = ? WHERE id = ?', command, projectId);
+  }
   settings(): Settings {
     const saved = this.#get(`SELECT value FROM settings WHERE key = 'sinirlar'`)?.value;
     return { ...DEFAULT_SETTINGS, ...(saved ? JSON.parse(saved as string) as Partial<Settings> : {}) };

@@ -14,6 +14,7 @@ import { Boundary } from './features/Boundary.tsx';
 import { FileTree } from './features/FileTree.tsx';
 import { Header, RunBar } from './features/Header.tsx';
 import { History, ReplayPanel } from './features/History.tsx';
+import { LaunchControls } from './features/Launch.tsx';
 import { ModelOverview } from './features/Models.tsx';
 import { OrgDialogs } from './features/OrgDialogs.tsx';
 import { ProjectPicker } from './features/ProjectPicker.tsx';
@@ -21,6 +22,7 @@ import { SettingsDialog } from './features/Settings.tsx';
 import { Tabs, tabPanel } from './features/Tabs.tsx';
 import { TaskPanel, Tasks } from './features/Tasks.tsx';
 import { Icon } from './icons.tsx';
+import { changeLanguage } from './lang.ts';
 import { act, useStore } from './store/workspace.ts';
 import { tr } from './tr.ts';
 
@@ -110,6 +112,7 @@ function WorkspaceView({ workspace }: { workspace: Workspace }) {
     void client.invalidateQueries({ queryKey: ['files', project.id] });
     void client.invalidateQueries({ queryKey: ['file', project.id] });
     void client.invalidateQueries({ queryKey: ['git', project.id] });
+    void client.invalidateQueries({ queryKey: ['launch', project.id] });
     // Süren işte dosyalar ajanın kopyasından gelir, bu yüzden ajanın her yazması da yeniler.
   }, [client, files, aiFiles, status, project.id]);
   useEffect(() => {
@@ -135,7 +138,9 @@ function WorkspaceView({ workspace }: { workspace: Workspace }) {
   return (
     <>
       <div className="grid min-h-0 lg:grid-cols-[236px_minmax(0,1fr)]">
-        <FileTree projectId={project.id} agents={agents} open={drawer === 'files'} />
+        <FileTree projectId={project.id} agents={agents} open={drawer === 'files'}>
+          {!project.sample && <LaunchControls projectId={project.id} />}
+        </FileTree>
         <div className="grid min-h-0 min-w-0 overflow-hidden border-line bg-surface max-lg:border-t lg:mr-2 lg:mb-2 lg:grid-cols-[minmax(0,1fr)_320px] lg:rounded-xl lg:border">
         <div className="flex min-h-0 min-w-0 flex-col">
           <RunBar project={project} onDrawer={setDrawer} />
@@ -221,7 +226,9 @@ export function App() {
     queryKey: ['projects'],
     queryFn: async () => {
       await openSession();
-      return api.projects();
+      const [projects, settings] = await Promise.all([api.projects(), api.settings()]);
+      changeLanguage(settings.language);
+      return projects;
     },
   });
   return data ? <Shell projects={data} /> : <Status failed={isError} retry={() => void refetch()} />;

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Tier } from './domain.ts';
+import { tx } from './lang.ts';
 
 /** İlk üçü hesap oturumunu, diğerleri API anahtarını kullanır. */
 export const ConnectionProvider = z.enum(['claude-code', 'codex', 'copilot', 'anthropic', 'openai', 'gemini', 'compatible']);
@@ -50,8 +51,8 @@ export const tierModels = (c: Pick<Connection, 'provider' | 'tiers'>): Partial<R
 
 export interface ModelOption { id: string; name: string; note: string }
 
-const HeaderName = z.string().trim().regex(/^[A-Za-z0-9-]{1,80}$/, 'Geçersiz başlık adı')
-  .refine((n) => !/^(host|content-length|connection|transfer-encoding|cookie)$/i.test(n), 'Bu başlık ayarlanamaz');
+const HeaderName = z.string().trim().regex(/^[A-Za-z0-9-]{1,80}$/, { error: () => tx('Geçersiz başlık adı', 'Invalid header name') })
+  .refine((n) => !/^(host|content-length|connection|transfer-encoding|cookie)$/i.test(n), { error: () => tx('Bu başlık ayarlanamaz', 'This header cannot be set') });
 
 export const CreateConnectionBody = z.strictObject({
   provider: ConnectionProvider.exclude(SUBSCRIPTIONS),
@@ -61,8 +62,8 @@ export const CreateConnectionBody = z.strictObject({
   format: ApiFormat.default('openai'),
   keyHeader: HeaderName.optional(),
   headers: z.record(HeaderName, z.string().trim().min(1).max(4000)).default({}),
-}).refine((c) => c.provider !== 'compatible' || c.baseUrl, { message: 'Adres gerekli', path: ['baseUrl'] })
-  .refine((c) => c.provider === 'compatible' || c.apiKey, { message: 'API anahtarı gerekli', path: ['apiKey'] });
+}).refine((c) => c.provider !== 'compatible' || c.baseUrl, { error: () => tx('Adres gerekli', 'An address is required'), path: ['baseUrl'] })
+  .refine((c) => c.provider === 'compatible' || c.apiKey, { error: () => tx('API anahtarı gerekli', 'An API key is required'), path: ['apiKey'] });
 export type CreateConnectionBody = z.infer<typeof CreateConnectionBody>;
 export type CreateConnectionInput = z.input<typeof CreateConnectionBody>;
 

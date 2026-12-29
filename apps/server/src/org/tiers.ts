@@ -1,4 +1,4 @@
-import type { Agent, Tier } from '@orca/shared';
+import { type Agent, type Tier, tx } from '@orca/shared';
 import type { TaskPacket } from '../db/repository.ts';
 
 export const RANK: Tier[] = ['fast', 'balanced', 'strong', 'expert'];
@@ -23,14 +23,14 @@ type Choice = Pick<TaskPacket, 'tier' | 'tierReason' | 'risky' | 'userTier' | 'r
 export function taskModel(agent: Pick<Agent, 'kind' | 'model' | 'locked' | 'tier'> & Partial<Pick<Agent, 'level'>>, map: Partial<Record<Tier, string>>, choice: Choice): { tier: Tier; model: string; reason: string; mapped: boolean } {
   const mapped = Object.keys(map).length > 0;
   const own = (reason: string) => ({ tier: agent.tier, model: agent.model, reason, mapped });
-  const at = (tier: Tier, reason: string) => ({ tier, model: map[tier] ?? agent.model, reason: map[tier] ? reason : 'bu seviyenin modeli seçilmemiş', mapped });
-  if (agent.kind !== 'specialist') return own('yöneticinin kendi modeli');
-  if (choice.userTier) return mapped ? at(choice.userTier, 'sen seçtin') : own('bu aracın seviye eşlemesi yok');
-  if (agent.locked.includes('model')) return own('modeli sen kilitledin');
-  if (!mapped) return own('ajanın modeli');
-  if (choice.raised) return at(choice.raised, 'önceki deneme başarısız oldu');
+  const at = (tier: Tier, reason: string) => ({ tier, model: map[tier] ?? agent.model, reason: map[tier] ? reason : tx('bu seviyenin modeli seçilmemiş', 'no model chosen for this tier'), mapped });
+  if (agent.kind !== 'specialist') return own(tx('yöneticinin kendi modeli', 'the manager’s own model'));
+  if (choice.userTier) return mapped ? at(choice.userTier, tx('sen seçtin', 'you chose it')) : own(tx('bu aracın seviye eşlemesi yok', 'this tool has no tier mapping'));
+  if (agent.locked.includes('model')) return own(tx('modeli sen kilitledin', 'you locked the model'));
+  if (!mapped) return own(tx('ajanın modeli', 'the agent’s model'));
+  if (choice.raised) return at(choice.raised, tx('önceki deneme başarısız oldu', 'the previous attempt failed'));
   const base = agent.level ? agent.tier : choice.tier ?? agent.tier;
-  if (choice.risky && RANK.indexOf(base) < RANK.indexOf('strong')) return at('strong', 'riskli iş');
-  if (agent.level) return own('kıdeminin modeli');
-  return choice.tier ? at(choice.tier, choice.tierReason?.trim() || 'işin zorluğuna göre') : own('rolün varsayılanı');
+  if (choice.risky && RANK.indexOf(base) < RANK.indexOf('strong')) return at('strong', tx('riskli iş', 'risky work'));
+  if (agent.level) return own(tx('kıdeminin modeli', 'the model for its seniority'));
+  return choice.tier ? at(choice.tier, choice.tierReason?.trim() || tx('işin zorluğuna göre', 'based on difficulty')) : own(tx('rolün varsayılanı', 'the role’s default'));
 }

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import type { Project, RunHistory, RunSummary, Workspace } from '@orca/shared';
+import { locale, type Project, type RunHistory, type RunSummary, type Workspace } from '@orca/shared';
 import { api } from '../api.ts';
 import { HandoffCard } from '../canvas/HandoffCard.tsx';
 import { OrgCanvas } from '../canvas/OrgCanvas.tsx';
@@ -11,7 +11,7 @@ import { clock, span, tokens, tr } from '../tr.ts';
 import { ActivityTab, TaskTab } from './AgentPanel.tsx';
 
 const tone: Partial<Record<RunSummary['status'], string>> = { completed: 'text-deliver', failed: 'text-danger', cancelled: 'text-soft' };
-const day = (iso: string) => new Date(iso).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const day = (iso: string) => new Date(iso).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const facts = (r: RunSummary) => [
   r.tasks.total > 0 && tr.tasksDone(r.tasks.done, r.tasks.total), r.endedAt && span(Date.parse(r.endedAt) - Date.parse(r.createdAt)),
   r.tokens > 0 && tr.tokenCount(tokens(r.tokens)), r.costUsd > 0 && tr.cost(r.costUsd),

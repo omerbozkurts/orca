@@ -118,6 +118,8 @@ const migrations = [
   `,
   // 11: GitHub Copilot oturumu
   `INSERT INTO connections (id, provider, label, builtin) VALUES ('copilot', 'copilot', 'GitHub Copilot', 1);`,
+  // 12: projeyi çalıştıran, kullanıcının onayladığı komut
+  `ALTER TABLE projects ADD COLUMN launch TEXT;`,
 ];
 
 export function openDatabase(path: string): DatabaseSync {

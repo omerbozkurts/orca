@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { ChildProcess } from 'node:child_process';
+import { tx } from '@orca/shared';
 import { AppError } from '../../errors.ts';
 import { killTree, spawnTree } from '../process.ts';
 
@@ -15,7 +16,7 @@ export function findCodex(): [string, string[]] {
     const script = join(dir, 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
     if (existsSync(script)) return [process.execPath, [script]];
   }
-  throw new AppError(409, 'Codex bu bilgisayarda bulunamadı. Codex ve OpenAI bağlantıları için Codex CLI kurulu olmalı.');
+  throw new AppError(409, tx('Codex bu bilgisayarda bulunamadı. Codex ve OpenAI bağlantıları için Codex CLI kurulu olmalı.', 'Codex was not found on this computer. Codex and OpenAI connections need the Codex CLI installed.'));
 }
 
 export interface ServerMessage { id?: number | string; method: string; params: Record<string, unknown> }
@@ -33,8 +34,8 @@ export class AppServer {
   constructor(options: { command?: [string, string[]] | undefined; config?: string[]; cwd: string; env: NodeJS.ProcessEnv }) {
     const [file, args] = options.command ?? findCodex();
     this.#child = spawnTree(file, [...args, 'app-server', ...(options.config ?? []).flatMap((c) => ['-c', c])], options.cwd, options.env);
-    this.#child.on('error', () => this.#end('Codex başlatılamadı'));
-    this.#child.on('exit', () => this.#end('Codex beklenmedik biçimde kapandı'));
+    this.#child.on('error', () => this.#end(tx('Codex başlatılamadı', 'Could not start Codex')));
+    this.#child.on('exit', () => this.#end(tx('Codex beklenmedik biçimde kapandı', 'Codex closed unexpectedly')));
     this.#child.stdin!.on('error', () => undefined);
     createInterface({ input: this.#child.stdout! }).on('line', (line) => {
       try {
@@ -54,7 +55,7 @@ export class AppServer {
       const id = ++this.#id;
       const timer = setTimeout(() => {
         this.#waiting.delete(id);
-        reject(new AppError(502, 'Codex zamanında yanıt vermedi'));
+        reject(new AppError(502, tx('Codex zamanında yanıt vermedi', 'Codex did not respond in time')));
       }, TIMEOUT);
       this.#waiting.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
       this.#send({ id, method, params });
@@ -79,7 +80,7 @@ export class AppServer {
   }
 
   async close() {
-    this.#end('Codex kapatıldı');
+    this.#end(tx('Codex kapatıldı', 'Codex was closed'));
     this.#child.stdin?.end();
     await killTree(this.#child);
   }

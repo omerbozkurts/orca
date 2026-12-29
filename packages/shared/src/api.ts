@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AgentContext } from './context.ts';
 import { Tier, type AgentKind, type Department, type Project, type RunStatus } from './domain.ts';
 import { ApprovalDecision, type OrcaEvent } from './events.ts';
+import { Lang } from './lang.ts';
 import type { Level, LockedField, Permission } from './org.ts';
 
 export interface Agent {
@@ -38,9 +39,10 @@ export const Settings = z.strictObject({
   maxPerProvider: z.number().int().min(1).max(20),
   /** Kotası dolan ajan başka bir hazır bağlantıya geçer. */
   autoSwitch: z.boolean().default(true),
+  language: Lang.default('tr'),
 });
 export type Settings = z.infer<typeof Settings>;
-export const DEFAULT_SETTINGS: Settings = { maxSessions: 4, maxPerProvider: 3, autoSwitch: true };
+export const DEFAULT_SETTINGS: Settings = { maxSessions: 4, maxPerProvider: 3, autoSwitch: true, language: 'tr' };
 
 /** Ajanın görev tanımını ve işlerini anlatan Markdown dosyası. */
 export interface AgentRecord { path: string; content: string }

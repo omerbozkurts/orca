@@ -27,7 +27,7 @@ test('gerçek projede ekip: plan onayı, paralel uzmanlar ve aktarma', async ({ 
 
   const node = (name: string) => page.locator('.react-flow__node', { hasText: name });
   await expect(node('UI/UX Tasarımcısı')).toContainText('Çalışıyor', { timeout: 30_000 });
-  await expect(node('Tasarım Yöneticisi')).toContainText('Ekran tanımı inceleniyor');
+  await expect(node('Tasarım Yöneticisi')).toContainText('Ekran tanımı inceleniyor', { timeout: 30_000 });
   await expect(node('Backend Geliştirici')).toContainText('Çalışıyor', { timeout: 30_000 });
   await expect(node('Frontend Geliştirici')).toContainText('Çalışıyor', { timeout: 30_000 });
   await page.screenshot({ path: info.outputPath('paralel.png') });

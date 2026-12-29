@@ -38,9 +38,9 @@ function OpenFile({ projectId, path, agents }: { projectId: string; path: string
         <ul>
           {symbols.map((s) => (
             <li key={`${s.line}`}>
-              <button type="button" title={`${s.kind} ${s.name}`} onClick={() => setTarget({ line: s.line })}
+              <button type="button" title={`${tr.symbols[s.kind] ?? s.kind} ${s.name}`} onClick={() => setTarget({ line: s.line })}
                 style={{ paddingLeft: 8 + s.depth * 12 }} className="flex w-full gap-2 rounded py-1 pr-2 text-left hover:bg-raised">
-                <span className="min-w-0 flex-1 truncate">{s.name}</span><span className="text-xs text-soft">{s.kind}</span>
+                <span className="min-w-0 flex-1 truncate">{s.name}</span><span className="text-xs text-soft">{tr.symbols[s.kind] ?? s.kind}</span>
               </button>
             </li>
           ))}

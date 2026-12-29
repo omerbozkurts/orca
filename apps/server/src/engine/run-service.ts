@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
-  isRunOver, totalTokens, type ApprovalDecision, type ArtifactRef,
+  isRunOver, totalTokens, type ApprovalDecision, type ArtifactRef, tx,
 } from '@orca/shared';
 import type { Repository, RunRow } from '../db/repository.ts';
 import { AppError, conflict, notFound } from '../errors.ts';
 import type { EventBus } from '../events/bus.ts';
+import { localStep } from '../providers/fake/english.ts';
 import type { Step } from '../providers/fake/steps.ts';
 import type { ContextService } from './context-service.ts';
 import { RunBase } from './run-base.ts';
@@ -53,10 +54,10 @@ export class RunService extends RunBase {
   }
 
   create(projectId: string, request: string) {
-    if (!this.repo.project(projectId)?.sample) throw conflict('Simülasyon yalnızca örnek projede çalışır');
+    if (!this.repo.project(projectId)?.sample) throw conflict(tx('Simülasyon yalnızca örnek projede çalışır', 'The simulation only runs in the sample project'));
     const id = randomUUID();
     this.bus.transaction(() => {
-      if (this.repo.openRun(projectId)) throw conflict('Bu projede süren bir iş var');
+      if (this.repo.openRun(projectId)) throw conflict(tx('Bu projede süren bir iş var', 'This project already has a run in progress'));
       this.repo.insertRun(id, projectId, request, this.#options.scenarioVersion);
       this.bus.emit('run.created', { projectId, runId: id }, { request, simulated: true });
       this.say(this.run(id), 'user', request);
@@ -72,7 +73,7 @@ export class RunService extends RunBase {
 
   resume(id: string) {
     const run = this.run(id);
-    if (run.status !== 'paused' || !run.pausedFrom) throw conflict('İş duraklatılmış değil');
+    if (run.status !== 'paused' || !run.pausedFrom) throw conflict(tx('İş duraklatılmış değil', 'The run is not paused'));
     this.setStatus(id, run.pausedFrom);
     this.#play(id);
   }
@@ -81,7 +82,7 @@ export class RunService extends RunBase {
     this.#halt(id);
     this.bus.transaction(() => {
       const run = this.run(id);
-      if (isRunOver(run.status)) throw conflict('İş zaten bitti');
+      if (isRunOver(run.status)) throw conflict(tx('İş zaten bitti', 'The run has already finished'));
       const approval = this.repo.pendingApproval(id);
       if (approval) {
         this.repo.resolveApproval(approval.id, 'rejected');
@@ -95,7 +96,7 @@ export class RunService extends RunBase {
   message(id: string, content: string) {
     const run = this.run(id);
     const approval = this.repo.pendingApproval(id);
-    if (approval?.kind !== 'clarification') throw conflict('Simülasyon şu an mesaj beklemiyor');
+    if (approval?.kind !== 'clarification') throw conflict(tx('Simülasyon şu an mesaj beklemiyor', 'The simulation is not waiting for a message right now'));
     this.bus.transaction(() => {
       this.say(run, 'user', content);
       this.#resolve(approval.id, 'approved');
@@ -106,7 +107,7 @@ export class RunService extends RunBase {
   resolveApproval(approvalId: string, decision: ApprovalDecision) {
     const approval = this.repo.approval(approvalId);
     if (!approval) throw notFound('Onay isteği');
-    if (approval.status !== 'pending') throw conflict('Bu istek zaten yanıtlandı');
+    if (approval.status !== 'pending') throw conflict(tx('Bu istek zaten yanıtlandı', 'This request has already been answered'));
     if (decision === 'rejected' && (approval.kind === 'plan' || approval.kind === 'final')) {
       this.cancel(approval.runId);
       return;
@@ -127,7 +128,7 @@ export class RunService extends RunBase {
     this.bus.emit('approval.resolved', { ...this.scope(run), taskId: approval.taskId }, { approvalId, decision });
     if (!approval.taskId || approval.kind !== 'permission') return;
     this.move(run, approval.taskId, 'approval_answered');
-    const gate = this.#options.scenario[run.cursor - 1];
+    const gate = run.cursor ? localStep(this.#options.scenario[run.cursor - 1]!) : undefined;
     if (decision === 'rejected' && gate?.do === 'gate' && gate.rejected) {
       const { agentId } = this.repo.task(approval.taskId)!;
       this.bus.emit('session.activity', { ...this.scope(run), agentId, taskId: approval.taskId }, { text: gate.rejected });
@@ -152,7 +153,7 @@ export class RunService extends RunBase {
 
   async #loop(id: string, signal: AbortSignal) {
     for (let cursor = this.run(id).cursor; cursor < this.#options.scenario.length; cursor++) {
-      const step = this.#options.scenario[cursor]!;
+      const step = localStep(this.#options.scenario[cursor]!);
       if (step.do === 'wait') await sleep(step.ms / this.#options.speed, undefined, { signal });
       this.bus.transaction(() => {
         this.#execute(this.run(id), step);
@@ -194,7 +195,7 @@ export class RunService extends RunBase {
         const taskId = this.taskId(run, step.task);
         const task = this.repo.task(taskId)!;
         const session = this.repo.openSession(taskId);
-        if (!session) throw new Error(`Açık oturum yok: ${taskId}`);
+        if (!session) throw new Error(tx(`Açık oturum yok: ${taskId}`, `No open session: ${taskId}`));
         const target = { ...scope, agentId: task.agentId, taskId };
         this.bus.emit('session.activity', target, { text: step.text });
         // Her turda bağlamın tamamı yeniden gönderilir.
@@ -233,7 +234,7 @@ export class RunService extends RunBase {
         return;
       }
       default:
-        throw new AppError(500, 'Bilinmeyen senaryo adımı');
+        throw new AppError(500, tx('Bilinmeyen senaryo adımı', 'Unknown scenario step'));
     }
   }
 }

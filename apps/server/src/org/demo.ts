@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { CLAUDE_MODELS, tierModels, type Agent, type AgentContext, type AgentKind, type AgentModel, type ContextItem, LEVEL_NAME, LEVEL_TIER, type Level, type Role, type Tier } from '@orca/shared';
+import { CLAUDE_MODELS, tierModels, type Agent, type AgentContext, type AgentKind, type AgentModel, type ContextItem, LEVEL_NAME, lang, LEVEL_TIER, type Level, type Role, type Tier } from '@orca/shared';
 import type { Repository } from '../db/repository.ts';
 import type { EventBus } from '../events/bus.ts';
-import { DEPARTMENTS, roles } from './roles.ts';
+import { DEPARTMENTS, roleName, roles } from './roles.ts';
 
 const item = (kind: ContextItem['kind'], name: string, tokens: number): ContextItem => ({
   id: `${kind}:${name}`, kind, name, tokens, uses: 0, enabled: true, locked: kind === 'system' || kind === 'tools',
@@ -33,19 +33,19 @@ const github = () => item('mcp', 'github', 8_700);
 const browser = () => item('mcp', 'tarayici', 11_400);
 
 interface Seed {
-  key: string; name: string; icon: string; kind: AgentKind; tier: Tier;
+  key: string; icon: string; kind: AgentKind; tier: Tier;
   dep: string | null; boss: string | null; extra: ContextItem[];
 }
 const team: Seed[] = [
-  { key: 'orkestrator', name: 'Orkestratör', icon: 'compass', kind: 'orchestrator', tier: 'strong', dep: null, boss: null, extra: [item('skill', 'is-planlama', 1_900), github()] },
-  { key: 'tasarim-y', name: 'Tasarım Yöneticisi', icon: 'layers', kind: 'manager', tier: 'strong', dep: 'tasarim', boss: 'orkestrator', extra: [item('skill', 'tasarim-inceleme', 1_600), browser()] },
-  { key: 'yazilim-y', name: 'Yazılım Yöneticisi', icon: 'layers', kind: 'manager', tier: 'strong', dep: 'yazilim', boss: 'orkestrator', extra: [item('skill', 'mimari-karar', 2_050), github()] },
-  { key: 'kalite-y', name: 'Kalite Yöneticisi', icon: 'layers', kind: 'manager', tier: 'strong', dep: 'kalite', boss: 'orkestrator', extra: [item('skill', 'kalite-raporu', 1_450), github()] },
-  { key: 'uiux', name: 'UI/UX Tasarımcısı', icon: 'pen', kind: 'specialist', tier: 'balanced', dep: 'tasarim', boss: 'tasarim-y', extra: [item('skill', 'arayuz-tasarimi', 3_100), browser()] },
-  { key: 'backend', name: 'Backend Geliştirici', icon: 'server', kind: 'specialist', tier: 'balanced', dep: 'yazilim', boss: 'yazilim-y', extra: [item('skill', 'api-tasarimi', 2_300), github(), browser()] },
-  { key: 'frontend', name: 'Frontend Geliştirici', icon: 'window', kind: 'specialist', tier: 'balanced', dep: 'yazilim', boss: 'yazilim-y', extra: [item('skill', 'react-bilesen', 2_700), github(), browser()] },
-  { key: 'test', name: 'Test Mühendisi', icon: 'flask', kind: 'specialist', tier: 'balanced', dep: 'kalite', boss: 'kalite-y', extra: [item('skill', 'test-yazimi', 2_200), browser()] },
-  { key: 'inceleyici', name: 'Kod İnceleyici', icon: 'search', kind: 'specialist', tier: 'strong', dep: 'kalite', boss: 'kalite-y', extra: [item('skill', 'kod-inceleme', 2_600), github()] },
+  { key: 'orkestrator', icon: 'compass', kind: 'orchestrator', tier: 'strong', dep: null, boss: null, extra: [item('skill', 'is-planlama', 1_900), github()] },
+  { key: 'tasarim-y', icon: 'layers', kind: 'manager', tier: 'strong', dep: 'tasarim', boss: 'orkestrator', extra: [item('skill', 'tasarim-inceleme', 1_600), browser()] },
+  { key: 'yazilim-y', icon: 'layers', kind: 'manager', tier: 'strong', dep: 'yazilim', boss: 'orkestrator', extra: [item('skill', 'mimari-karar', 2_050), github()] },
+  { key: 'kalite-y', icon: 'layers', kind: 'manager', tier: 'strong', dep: 'kalite', boss: 'orkestrator', extra: [item('skill', 'kalite-raporu', 1_450), github()] },
+  { key: 'uiux', icon: 'pen', kind: 'specialist', tier: 'balanced', dep: 'tasarim', boss: 'tasarim-y', extra: [item('skill', 'arayuz-tasarimi', 3_100), browser()] },
+  { key: 'backend', icon: 'server', kind: 'specialist', tier: 'balanced', dep: 'yazilim', boss: 'yazilim-y', extra: [item('skill', 'api-tasarimi', 2_300), github(), browser()] },
+  { key: 'frontend', icon: 'window', kind: 'specialist', tier: 'balanced', dep: 'yazilim', boss: 'yazilim-y', extra: [item('skill', 'react-bilesen', 2_700), github(), browser()] },
+  { key: 'test', icon: 'flask', kind: 'specialist', tier: 'balanced', dep: 'kalite', boss: 'kalite-y', extra: [item('skill', 'test-yazimi', 2_200), browser()] },
+  { key: 'inceleyici', icon: 'search', kind: 'specialist', tier: 'strong', dep: 'kalite', boss: 'kalite-y', extra: [item('skill', 'kod-inceleme', 2_600), github()] },
 ];
 
 export const DEMO_PROJECT = 'demo';
@@ -54,9 +54,11 @@ export const demoAgentId = (key: string) => agentId(DEMO_PROJECT, key);
 
 export const freshContext = (kind: AgentKind): AgentContext => ({ ...demoContext(kind, []), items: [] });
 
+export const shortRole = (role: string) => role.replace(/ (Geliştirici|Developer)$/, '');
+
 /** "Senior Frontend", "Junior Frontend 2". Aynı adda ajan varsa numara alır. */
 export function agentName(role: string, level: Level | null, team: Agent[]) {
-  const base = level ? `${LEVEL_NAME[level]} ${role.replace(/ Geliştirici$/, '')}` : role;
+  const base = level ? `${LEVEL_NAME[level]} ${shortRole(role)}` : role;
   let name = base;
   for (let i = 2; team.some((a) => a.name === name); i++) name = `${base} ${i}`;
   return name;
@@ -84,9 +86,9 @@ export function departmentFor(repo: Repository, projectId: string, roleId: strin
   const department = DEPARTMENTS[roleId];
   if (!department) return null;
   const { key, name, color } = department;
-  const existing = repo.departments(projectId).find((d) => d.id === agentId(projectId, key) || d.name === name);
+  const existing = repo.departments(projectId).find((d) => d.id === agentId(projectId, key) || Object.values(name).includes(d.name));
   if (existing) return existing.id;
-  repo.insertDepartment(projectId, { id: agentId(projectId, key), parentId: null, name, color });
+  repo.insertDepartment(projectId, { id: agentId(projectId, key), parentId: null, name: name[lang()], color });
   return agentId(projectId, key);
 }
 
@@ -115,7 +117,7 @@ function insertSeeds(repo: Repository, projectId: string, seeds: Seed[], sample:
       departmentId: s.dep && idOf(`d-${s.dep}`),
       managerId: s.boss && idOf(s.boss),
       roleId: s.key,
-      name: s.name, icon: s.icon, kind: s.kind, tier: s.tier, level: null, model: CLAUDE_MODELS[s.tier], connectionId: 'claude',
+      name: roleName(s.key, lang())!, icon: s.icon, kind: s.kind, tier: s.tier, level: null, model: CLAUDE_MODELS[s.tier], connectionId: 'claude',
       instructions: '', permission: roles.find((r) => r.id === s.key)?.permission ?? 'readonly', locked: [],
       context: { ...demoContext(s.kind, s.extra), ...(!sample && { items: [] }) },
     };

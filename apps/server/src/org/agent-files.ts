@@ -1,26 +1,26 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { LEVEL_NAME, type Agent, type EventType, type TaskStatus } from '@orca/shared';
+import { LEVEL_NAME, tx, type Agent, type EventType, type TaskStatus } from '@orca/shared';
 import type { AgentTask, Repository } from '../db/repository.ts';
 import type { EventBus } from '../events/bus.ts';
-import { DUTIES } from './roles.ts';
+import { duties } from './roles.ts';
 
-const MARK = '<!-- Bu dosyayı Orca yazar ve günceller, elle yapılan değişiklik kaybolur. -->';
+const MARK = { tr: '<!-- Bu dosyayı Orca yazar ve günceller, elle yapılan değişiklik kaybolur. -->', en: '<!-- Orca writes and updates this file, manual changes are lost. -->' };
 const WATCHED: EventType[] = ['run.created', 'agent.created', 'agent.updated', 'org.changed', 'task.created', 'task.status_changed', 'task.updated', 'handoff.sent'];
 const MAX_DONE = 30;
-const STATUS: Partial<Record<TaskStatus, string>> = {
-  pending: 'sırada, önceki işleri bekliyor', ready: 'başlamaya hazır', running: 'yapılıyor', waiting_approval: 'izin bekliyor',
-  waiting_children: 'ekibinin işini bekliyor', reviewing: 'teslim edildi, inceleniyor', revision: 'düzeltiliyor', failed: 'başarısız oldu',
-};
-const KIND = { orchestrator: 'İşi planlar, ekibe dağıtır ve sonucu sunar. Kod yazmaz.', manager: 'İşi uzmanlarına böler, teslimleri inceler ve birleştirir. Kod yazmaz.', specialist: '' };
-const PERMISSION = { developer: 'dosya değiştirebilir', reviewer: 'okur ve onaylı kontrolleri çalıştırır', readonly: 'yalnızca okur' };
+const statusText = (): Partial<Record<TaskStatus, string>> => ({
+  pending: tx('sırada, önceki işleri bekliyor', 'queued, waiting for earlier work'), ready: tx('başlamaya hazır', 'ready to start'), running: tx('yapılıyor', 'in progress'), waiting_approval: tx('izin bekliyor', 'waiting for permission'),
+  waiting_children: tx('ekibinin işini bekliyor', 'waiting for its team'), reviewing: tx('teslim edildi, inceleniyor', 'delivered, under review'), revision: tx('düzeltiliyor', 'being revised'), failed: tx('başarısız oldu', 'failed'),
+});
+const kindText = () => ({ orchestrator: tx('İşi planlar, ekibe dağıtır ve sonucu sunar. Kod yazmaz.', 'Plans the work, assigns it to the team and presents the result. Writes no code.'), manager: tx('İşi uzmanlarına böler, teslimleri inceler ve birleştirir. Kod yazmaz.', 'Splits the work among its specialists, reviews what they deliver and merges it. Writes no code.'), specialist: '' });
+const permissionText = () => ({ developer: tx('dosya değiştirebilir', 'can change files'), reviewer: tx('okur ve onaylı kontrolleri çalıştırır', 'reads and runs approved checks'), readonly: tx('yalnızca okur', 'reads only') });
 
 const bullets = (items: string[], indent = '') => items.map((i) => `${indent}- ${i.replace(/\s*\n\s*/g, ' ')}`).join('\n');
 
-const open = ({ packet, status }: AgentTask) => [`### ${packet.title}`, `Durum: ${STATUS[status] ?? status}`, packet.goal,
-  packet.acceptanceCriteria.length ? `Kabul ölçütleri:\n${bullets(packet.acceptanceCriteria)}` : ''].filter(Boolean).join('\n\n');
-const done = ({ packet, output }: AgentTask) => [`- **${packet.title}**: ${(output?.summary || 'özet yok').replace(/\s*\n\s*/g, ' ')}`,
-  output?.openIssues?.length ? `  Eksik kalan:\n${bullets(output.openIssues, '  ')}` : ''].filter(Boolean).join('\n');
+const open = ({ packet, status }: AgentTask) => [`### ${packet.title}`, `${tx('Durum: ', 'Status: ')}${statusText()[status] ?? status}`, packet.goal,
+  packet.acceptanceCriteria.length ? `${tx('Kabul ölçütleri:', 'Acceptance criteria:')}\n${bullets(packet.acceptanceCriteria)}` : ''].filter(Boolean).join('\n\n');
+const done = ({ packet, output }: AgentTask) => [`- **${packet.title}**: ${(output?.summary || tx('özet yok', 'no summary')).replace(/\s*\n\s*/g, ' ')}`,
+  output?.openIssues?.length ? `${tx('  Eksik kalan:', '  Still missing:')}\n${bullets(output.openIssues, '  ')}` : ''].filter(Boolean).join('\n');
 
 /** Ajanın görev tanımı, birimi, yapacağı ve yaptığı iş. Rolü devralan model işi buradan öğrenir. */
 export function agentRecord(repo: Repository, id: string): string {
@@ -28,35 +28,35 @@ export function agentRecord(repo: Repository, id: string): string {
   const team = repo.agents(agent.projectId);
   const nameOf = (other: string | null) => team.find((a) => a.id === other)?.name;
   const reports = team.filter((a) => a.managerId === id).map((a) => a.name);
-  const duty = DUTIES[agent.roleId ?? ''] ?? repo.customRoles().find((r) => r.id === agent.roleId)?.instructions ?? '';
+  const duty = duties()[agent.roleId ?? ''] ?? repo.customRoles().find((r) => r.id === agent.roleId)?.instructions ?? '';
   const tasks = repo.agentTasks(id);
   const current = tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled' && !t.over);
   const finished = tasks.filter((t) => t.status === 'done').slice(-MAX_DONE);
   const reviews = repo.agentReviews(id).slice(-MAX_DONE).map((r) => `- **${r.title}** (${r.request.replace(/\s+/g, ' ').slice(0, 80)}): ${r.summary.replace(/\s*\n\s*/g, ' ')}`);
   const connection = agent.connectionId ? repo.connection(agent.connectionId)?.label : undefined;
-  return `${MARK}
+  return `${tx(MARK.tr, MARK.en)}
 # ${agent.name}
 
-- Birim: ${repo.departments(agent.projectId).find((d) => d.id === agent.departmentId)?.name ?? 'yok'}
-- Bağlı olduğu yönetici: ${nameOf(agent.managerId) ?? 'yok, ekibin başı'}
-${reports.length ? `- Ekibi: ${reports.join(', ')}\n` : ''}${agent.level ? `- Kıdem: ${LEVEL_NAME[agent.level]}\n` : ''}- Model: ${agent.model}${connection ? ` (${connection})` : ''}
-- Yetki: ${PERMISSION[agent.permission]}
+${tx('- Birim: ', '- Department: ')}${repo.departments(agent.projectId).find((d) => d.id === agent.departmentId)?.name ?? tx('yok', 'none')}
+${tx('- Bağlı olduğu yönetici: ', '- Reports to: ')}${nameOf(agent.managerId) ?? tx('yok, ekibin başı', 'none, leads the team')}
+${reports.length ? `${tx('- Ekibi: ', '- Team: ')}${reports.join(', ')}\n` : ''}${agent.level ? `${tx('- Kıdem: ', '- Seniority: ')}${LEVEL_NAME[agent.level]}\n` : ''}- Model: ${agent.model}${connection ? ` (${connection})` : ''}
+${tx('- Yetki: ', '- Permission: ')}${permissionText()[agent.permission]}
 
-## Görev tanımı
+${tx('## Görev tanımı', '## Role')}
 
-${[duty || KIND[agent.kind] || 'Rolüne uygun işleri yapar.', agent.instructions && agent.instructions !== duty ? `Kullanıcının talimatı: ${agent.instructions}` : ''].filter(Boolean).join('\n\n')}
+${[duty || kindText()[agent.kind] || tx('Rolüne uygun işleri yapar.', 'Does the work that fits its role.'), agent.instructions && agent.instructions !== duty ? `${tx('Kullanıcının talimatı: ', 'User’s instructions: ')}${agent.instructions}` : ''].filter(Boolean).join('\n\n')}
 
-## Yapacağı iş
+${tx('## Yapacağı iş', '## Current work')}
 
-${current.map(open).join('\n\n') || 'Bekleyen iş yok.'}
+${current.map(open).join('\n\n') || tx('Bekleyen iş yok.', 'No pending work.')}
 
-## Yaptığı iş
+${tx('## Yaptığı iş', '## Completed work')}
 
-${[...finished.map(done), ...reviews].join('\n') || 'Henüz tamamlanan iş yok.'}
+${[...finished.map(done), ...reviews].join('\n') || tx('Henüz tamamlanan iş yok.', 'No completed work yet.')}
 `;
 }
 
-const clean = (name: string) => name.replace(/[<>:"/\\|?*\p{Cc}]/gu, '-').replace(/[. ]+$/, '').slice(0, 80) || 'ajan';
+const clean = (name: string) => name.replace(/[<>:"/\\|?*\p{Cc}]/gu, '-').replace(/[. ]+$/, '').slice(0, 80) || tx('ajan', 'agent');
 
 /** Ajan kayıtlarını Orca'nın veri klasöründe Markdown olarak tutar. Projenin içine dosya eklenmez. */
 export class AgentFiles {
@@ -127,7 +127,7 @@ export class AgentFiles {
       // Ekipten çıkan veya adı değişen ajanın eski dosyası kalkar. Orca'nın yazmadığı dosyaya dokunulmaz.
       const current = new Set([...names.values()].map((n) => n.toLowerCase()));
       for (const f of readdirSync(folder)) {
-        if (f.endsWith('.md') && !current.has(f.toLowerCase()) && readFileSync(join(folder, f), 'utf8').startsWith(MARK)) rmSync(join(folder, f));
+        if (f.endsWith('.md') && !current.has(f.toLowerCase()) && Object.values(MARK).some((m) => readFileSync(join(folder, f), 'utf8').startsWith(m))) rmSync(join(folder, f));
       }
     } catch (error) {
       this.#onError(error);

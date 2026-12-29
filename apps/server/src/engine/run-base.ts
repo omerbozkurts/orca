@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { isRunOver, tierModels, type Agent, type RunStatus } from '@orca/shared';
+import { isRunOver, tierModels, type Agent, type RunStatus, tx } from '@orca/shared';
 import type { Repository, RunRow, TaskPacket } from '../db/repository.ts';
 import { conflict, notFound } from '../errors.ts';
 import type { EventBus } from '../events/bus.ts';
@@ -34,8 +34,8 @@ export abstract class RunBase {
   protected setStatus(id: string, to: RunStatus, until?: string) {
     this.bus.transaction(() => {
       const run = this.run(id);
-      if (isRunOver(run.status)) throw conflict('İş zaten bitti');
-      if (run.status === 'paused' && to === 'paused') throw conflict('İş zaten duraklatılmış');
+      if (isRunOver(run.status)) throw conflict(tx('İş zaten bitti', 'The run has already finished'));
+      if (run.status === 'paused' && to === 'paused') throw conflict(tx('İş zaten duraklatılmış', 'The run is already paused'));
       assertRunTransition(run.status, to, run.pausedFrom);
       this.repo.setRunStatus(id, to, to === 'paused' ? run.status : null);
       this.bus.emit('run.status_changed', this.scope(run), { from: run.status, to, ...(until && { until }) });
@@ -63,7 +63,7 @@ export abstract class RunBase {
 
   protected move(run: RunRow, taskId: string, event: TaskEvent) {
     const task = this.repo.task(taskId);
-    if (!task) throw new Error(`Görev yok: ${taskId}`);
+    if (!task) throw new Error(tx(`Görev yok: ${taskId}`, `No such task: ${taskId}`));
     const to = nextTaskStatus(task.status, event);
     const scope = { ...this.scope(run), agentId: task.agentId, taskId };
     this.repo.setTaskStatus(taskId, to);

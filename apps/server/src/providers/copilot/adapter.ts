@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { CreateSessionOptions, ResumeSessionOptions, SessionEvent } from '@microsoft/copilot-sdk';
+import { tx } from '@orca/shared';
 import { AppError } from '../../errors.ts';
 import { safeGitEnv } from '../../git/git.ts';
 import { commentary, dropNulls, strictSchema } from '../codex/schema.ts';
@@ -66,7 +67,7 @@ async function authorize(req: SessionRequest, name: string, args: unknown): Prom
 type SessionError = Extract<SessionEvent, { type: 'session.error' }>['data'];
 function toError({ errorType, message, retryAfterSeconds, statusCode }: SessionError): AppError {
   if (errorType === 'quota' || errorType === 'rate_limit' || statusCode === 402) return new QuotaError(quotaText(retryAfterSeconds && Date.now() / 1000 + retryAfterSeconds));
-  if (errorType === 'authentication' || errorType === 'authorization') return new AppError(409, "GitHub oturumu kabul edilmedi. Bağlantılar'dan yeniden oturum aç.", 'login');
+  if (errorType === 'authentication' || errorType === 'authorization') return new AppError(409, tx("GitHub oturumu kabul edilmedi. Bağlantılar'dan yeniden oturum aç.", 'The GitHub session was rejected. Sign in again from Connections.'), 'login');
   return new AppError(errorType === 'context_limit' ? 409 : 502, `GitHub Copilot: ${message.replace(/\s+/g, ' ').slice(0, 400)}`);
 }
 
@@ -92,7 +93,7 @@ export const copilotAdapter = (runtime: CopilotRuntime): AgentAdapter => ({
     const abort = () => wake();
     req.signal.addEventListener('abort', abort, { once: true });
     try {
-      await client.start().catch(() => { throw new AppError(502, 'GitHub Copilot başlatılamadı'); });
+      await client.start().catch(() => { throw new AppError(502, tx('GitHub Copilot başlatılamadı', 'Could not start GitHub Copilot')); });
       const accountId = runtime.local ? undefined : await copilotAccount(runtime, client);
       const options = {
         clientName: 'orca', model: req.model, workingDirectory: req.cwd, ...runtime.local,
@@ -172,7 +173,7 @@ export const copilotAdapter = (runtime: CopilotRuntime): AgentAdapter => ({
           }
           case 'session.error': throw toError(event.data);
           case 'session.idle':
-            if (!answer) throw new AppError(502, 'GitHub Copilot yanıt vermeden durdu');
+            if (!answer) throw new AppError(502, tx('GitHub Copilot yanıt vermeden durdu', 'GitHub Copilot stopped without responding'));
             if (context) yield context;
             yield { type: 'done', text: answer, ...(req.schema && { data: parse(answer) }) };
             return;

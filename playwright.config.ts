@@ -11,4 +11,6 @@ export default suites([
   { name: 'organizasyon', port: 4397, speed: 40, server: 'e2e/sahte-ajan.ts' },
   { name: 'kesif', port: 4398, speed: 40, server: 'e2e/sahte-ajan.ts', empty: true },
   { name: 'olgun', port: 4399, speed: 40, server: 'e2e/sahte-ajan.ts', silence: 2000 },
+  { name: 'calistir', port: 4400, speed: 40, server: 'e2e/sahte-ajan.ts' },
+  { name: 'dil', port: 4401, speed: 40 },
 ]);

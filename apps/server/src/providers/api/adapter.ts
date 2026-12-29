@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { tx } from '@orca/shared';
 import { formatOf, send, type ApiTarget } from '../../connections/http.ts';
 import { AppError } from '../../errors.ts';
 import { QuotaError, quotaText } from '../quota.ts';
@@ -51,10 +52,10 @@ async function ask(target: ApiTarget, body: object, path: string, signal: AbortS
       await sleep(wait || delays[i]!, undefined, { signal });
       continue;
     }
-    if (res.status === 401 || res.status === 403 || /api key not valid/i.test(text)) throw new AppError(409, 'Sağlayıcı API anahtarını kabul etmedi');
-    if (res.status === 408 || res.status >= 500) throw new AppError(502, `Sağlayıcı ${res.status} hatası verdi: ${detail}`);
-    if (res.status === 413 || /context.{0,20}(length|window|size)|too long|maximum.{0,30}tokens|token count.{0,30}exceeds/i.test(text)) throw new TooLong(409, `Konuşma modelin bağlamına sığmadı: ${detail}`);
-    throw new AppError(409, `Model isteği kabul etmedi (${res.status}): ${detail}`);
+    if (res.status === 401 || res.status === 403 || /api key not valid/i.test(text)) throw new AppError(409, tx('Sağlayıcı API anahtarını kabul etmedi', 'The provider rejected the API key'));
+    if (res.status === 408 || res.status >= 500) throw new AppError(502, tx(`Sağlayıcı ${res.status} hatası verdi: ${detail}`, `The provider returned error ${res.status}: ${detail}`));
+    if (res.status === 413 || /context.{0,20}(length|window|size)|too long|maximum.{0,30}tokens|token count.{0,30}exceeds/i.test(text)) throw new TooLong(409, tx(`Konuşma modelin bağlamına sığmadı: ${detail}`, `The conversation did not fit the model context: ${detail}`));
+    throw new AppError(409, tx(`Model isteği kabul etmedi (${res.status}): ${detail}`, `The model rejected the request (${res.status}): ${detail}`));
   }
 }
 
@@ -66,7 +67,7 @@ export function apiAdapter({ directory, delays = [5000, 15_000, 30_000] }: ApiAd
   return {
     async *run(req: SessionRequest): AsyncGenerator<AgentEvent> {
       const { target, signal, cwd } = req;
-      if (!target) throw new AppError(409, 'Bağlantının adresi yok');
+      if (!target) throw new AppError(409, tx('Bağlantının adresi yok', 'The connection has no address'));
       const name = formatOf(target);
       const format = formats[name];
       const rules = await projectRules(cwd, req.context.items.filter((i) => i.kind === 'memory' && !i.enabled).map((i) => i.name));
@@ -90,7 +91,7 @@ export function apiAdapter({ directory, delays = [5000, 15_000, 30_000] }: ApiAd
       let reminded = 0;
       const call = async (): Promise<Reply> => {
         const reply = format.parse(await ask(target, format.body({ model: req.model, system, messages, tools }), format.path(req.model), signal, delays));
-        if (!reply) throw new AppError(502, 'Model beklenen biçimde yanıt vermedi');
+        if (!reply) throw new AppError(502, tx('Model beklenen biçimde yanıt vermedi', 'The model did not respond in the expected format'));
         return reply;
       };
       for (let step = 0; step < MAX_STEPS; step++) {
@@ -146,7 +147,7 @@ export function apiAdapter({ directory, delays = [5000, 15_000, 30_000] }: ApiAd
         yield { type: 'done', text: reply.text, ...(decision && { data: decision }) };
         return;
       }
-      throw new AppError(409, `Ajan ${MAX_STEPS} adımda bitiremedi`);
+      throw new AppError(409, tx(`Ajan ${MAX_STEPS} adımda bitiremedi`, `The agent could not finish in ${MAX_STEPS} steps`));
     },
   };
 }

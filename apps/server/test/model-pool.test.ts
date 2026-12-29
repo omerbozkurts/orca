@@ -103,7 +103,7 @@ describe('işte', () => {
     await paused();
     expect(texts()).toContain('Modelini sen seçtiğin için değiştirmediklerim');
     app.orca.org.updateAgent(at('backend'), { unlock: ['model'] });
-    app.orca.agentRuns.saveSettings({ maxSessions: 4, maxPerProvider: 3, autoSwitch: false });
+    app.orca.agentRuns.saveSettings({ maxSessions: 4, maxPerProvider: 3, autoSwitch: false, language: 'tr' });
     await app.orca.agentRuns.resume(view().run!.id);
     await paused();
     expect(agent('backend').connectionId).toBe('codex');

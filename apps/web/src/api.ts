@@ -1,12 +1,13 @@
 import type {
   AgentModel, AgentRecord, ApprovalDecision, Connection, ConnectionTest, ContextPatch, CreateAgentBody, CreateConnectionInput, CreateDepartmentBody, CreateRoleBody,
-  DirectoryListing, FileContent, FileEntry, LoginStatus, ModelOption, RunHistory, RunSummary, Settings, Checks, GitState, Project, ProjectChecks, Role, RunDiff, Template, Tier, UpdateAgentBody, UpdateConnectionBody, UpdateProjectBody,
+  DirectoryListing, FileContent, FileEntry, LoginStatus, ModelOption, RunHistory, RunSummary, Settings, Checks, GitState, LaunchState, Project, ProjectChecks, Role, RunDiff, Template, Tier, UpdateAgentBody, UpdateConnectionBody, UpdateProjectBody,
   UpdateDepartmentBody, UpdateRoleBody, Workspace,
 } from '@orca/shared';
+import { tr } from './tr.ts';
 
 export const openSession = async () => {
   const res = await fetch('/api/session', { method: 'POST' });
-  if (!res.ok) throw new Error('Oturum açılamadı');
+  if (!res.ok) throw new Error(tr.sessionFailed);
 };
 
 /** `code`, hatanın yanında gösterilecek düğmeyi belirler. */
@@ -31,7 +32,7 @@ async function request<T>(method: string, path: string, body?: unknown, retry = 
   const data: unknown = res.status === 204 ? undefined : await res.json().catch(() => undefined);
   if (!res.ok) {
     const failure = data as { error?: string; code?: string } | undefined;
-    throw new ApiError(failure?.error ?? 'İstek tamamlanamadı', failure?.code);
+    throw new ApiError(failure?.error ?? tr.requestFailed, failure?.code);
   }
   return data as T;
 }
@@ -57,6 +58,9 @@ export const api = {
   initGit: (id: string) => request('POST', `/projects/${e(id)}/git`),
   checks: (id: string) => request<ProjectChecks>('GET', `/projects/${e(id)}/checks`),
   saveChecks: (id: string, body: Checks) => request('PUT', `/projects/${e(id)}/checks`, body),
+  launch: (id: string) => request<LaunchState>('GET', `/projects/${e(id)}/launch`),
+  startLaunch: (id: string, command: string) => request<LaunchState>('POST', `/projects/${e(id)}/launch`, { command }),
+  stopLaunch: (id: string) => request<LaunchState>('DELETE', `/projects/${e(id)}/launch`),
   runs: (projectId: string) => request<RunSummary[]>('GET', `/projects/${e(projectId)}/runs`),
   history: (runId: string) => request<RunHistory>('GET', `/runs/${e(runId)}/history`),
   settings: () => request<Settings>('GET', '/settings'),

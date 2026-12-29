@@ -2,6 +2,7 @@ import type { AgentModel } from './connections.ts';
 import type { AgentContext } from './context.ts';
 import { isRunOver, isTaskOver, type RunStatus, type TaskStatus } from './domain.ts';
 import type { EventPayload, HandoffPayload, OrcaEvent } from './events.ts';
+import { tx } from './lang.ts';
 import type { QualityReport } from './quality.ts';
 
 export interface TaskView extends EventPayload<'task.created'> {
@@ -138,7 +139,7 @@ export function applyEvent(view: RunView, e: OrcaEvent): RunView {
           endedAt: isTaskOver(to) || to === 'failed' ? e.ts : null,
         },
       };
-      if (to === 'failed') log(`${task.title}: başarısız oldu`);
+      if (to === 'failed') log(`${task.title}: ${tx('başarısız oldu', 'failed')}`);
       break;
     }
     case 'handoff.sent':
@@ -147,7 +148,7 @@ export function applyEvent(view: RunView, e: OrcaEvent): RunView {
       break;
     case 'agent.created':
       v.orgSeq = e.seq;
-      log(`${e.payload.name} ekibe katıldı`);
+      log(tx(`${e.payload.name} ekibe katıldı`, `${e.payload.name} joined the team`));
       break;
     case 'org.changed':
       v.orgSeq = e.seq;
@@ -193,16 +194,19 @@ export function applyEvent(view: RunView, e: OrcaEvent): RunView {
       break;
     case 'quality.reported':
       v.quality = e.payload;
-      log(`Kalite denetimi: ${{ passed: 'geçti', failed: 'sorun bulundu', incomplete: 'eksik yapıldı' }[e.payload.result]}`);
+      log({
+        passed: tx('Kalite denetimi: geçti', 'Quality check: passed'), failed: tx('Kalite denetimi: sorun bulundu', 'Quality check: problems found'),
+        incomplete: tx('Kalite denetimi: eksik yapıldı', 'Quality check: incomplete'),
+      }[e.payload.result]);
       break;
     case 'context.updated':
       v.contexts = { ...v.contexts, [e.agentId!]: e.payload.context };
-      if (e.payload.reason === 'auto_compact' || e.payload.reason === 'compact') log('Bağlam sıkıştırıldı');
-      if (e.payload.reason === 'auto_clear' || e.payload.reason === 'clear') log('Bağlam temizlendi');
+      if (e.payload.reason === 'auto_compact' || e.payload.reason === 'compact') log(tx('Bağlam sıkıştırıldı', 'Context compacted'));
+      if (e.payload.reason === 'auto_clear' || e.payload.reason === 'clear') log(tx('Bağlam temizlendi', 'Context cleared'));
       break;
     case 'session.silent':
       v.silent = { ...v.silent, [e.agentId!]: e.payload.minutes };
-      log(`${e.payload.minutes} dakikadır yanıt yok`);
+      log(tx(`${e.payload.minutes} dakikadır yanıt yok`, `No response for ${e.payload.minutes} min`));
       break;
     case 'session.started':
       v.sessionModels = { ...v.sessionModels, [e.agentId!]: e.payload.model };
@@ -252,22 +256,22 @@ export function agentState(v: RunView, agentId: string): AgentState {
     return given ? { status: 'done', task, text: `${given.title}: ${given.summary}` } : { status: 'idle', task, text: '' };
   }
 
-  if (!isTaskOver(task.status) && v.approvals.some((a) => a.agentId === agentId)) return { status: 'approval', task, text: 'Onayın bekleniyor' };
+  if (!isTaskOver(task.status) && v.approvals.some((a) => a.agentId === agentId)) return { status: 'approval', task, text: tx('Onayın bekleniyor', 'Waiting for your approval') };
   if (v.busy[agentId]) return { status: 'working', task, text: activity };
-  if (v.silent[agentId] && task.status === 'running') return { status: 'working', task, text: `${v.silent[agentId]} dakikadır yanıt yok` };
+  if (v.silent[agentId] && task.status === 'running') return { status: 'working', task, text: tx(`${v.silent[agentId]} dakikadır yanıt yok`, `No response for ${v.silent[agentId]} min`) };
   switch (task.status) {
-    case 'done': return { status: 'done', task, text: 'Tamamlandı' };
-    case 'failed': return { status: 'failed', task, text: v.run && !isRunOver(v.run.status) && v.run.status !== 'paused' ? 'Başarısız oldu, yöneticisi bakıyor' : 'Başarısız oldu' };
-    case 'cancelled': return { status: 'idle', task, text: 'İptal edildi' };
-    case 'waiting_approval': return { status: 'approval', task, text: 'Onayın bekleniyor' };
+    case 'done': return { status: 'done', task, text: tx('Tamamlandı', 'Completed') };
+    case 'failed': return { status: 'failed', task, text: v.run && !isRunOver(v.run.status) && v.run.status !== 'paused' ? tx('Başarısız oldu, yöneticisi bakıyor', 'Failed, its manager is looking into it') : tx('Başarısız oldu', 'Failed') };
+    case 'cancelled': return { status: 'idle', task, text: tx('İptal edildi', 'Cancelled') };
+    case 'waiting_approval': return { status: 'approval', task, text: tx('Onayın bekleniyor', 'Waiting for your approval') };
     case 'running':
     case 'revision': return { status: 'working', task, text: activity };
     case 'waiting_children': {
       const left = Object.values(v.tasks).filter((t) => t.parentId === task.id && !isTaskOver(t.status)).length;
-      return { status: 'waiting', task, text: left ? `${left} alt görev bekleniyor` : activity };
+      return { status: 'waiting', task, text: left ? tx(`${left} alt görev bekleniyor`, `Waiting for ${left} subtask${left === 1 ? '' : 's'}`) : activity };
     }
-    case 'reviewing': return { status: 'waiting', task, text: 'Teslim inceleniyor' };
-    case 'pending': return { status: 'waiting', task, text: 'Önceki görev bekleniyor' };
-    case 'ready': return { status: 'waiting', task, text: 'Başlamak üzere' };
+    case 'reviewing': return { status: 'waiting', task, text: tx('Teslim inceleniyor', 'Delivery in review') };
+    case 'pending': return { status: 'waiting', task, text: tx('Önceki görev bekleniyor', 'Waiting for an earlier task') };
+    case 'ready': return { status: 'waiting', task, text: tx('Başlamak üzere', 'About to start') };
   }
 }

@@ -1,6 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { tx } from '@orca/shared';
 import { query, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { subscriptionEnv } from '../../connections/cli.ts';
 import { AppError } from '../../errors.ts';
@@ -137,12 +138,12 @@ export const claudeAdapter: AgentAdapter = {
             outputTokens: u.output_tokens,
             ...(req.target && { costUsd: Math.max(0, spent) }),
           };
-          if (m.subtype === 'error_max_budget_usd') throw new BudgetError('iş bütçesi doldu');
+          if (m.subtype === 'error_max_budget_usd') throw new BudgetError(tx('iş bütçesi doldu', 'the run budget is used up'));
           if (quota && (m.subtype !== 'success' || m.is_error)) throw new QuotaError(quota);
           if (m.subtype !== 'success') {
             // Adım sınırı yeniden denenmez, aynı işi baştan yaptırmak pahalıdır.
-            if (m.subtype === 'error_max_turns') throw new AppError(409, `Ajan ${MAX_TURNS} adımda bitiremedi`);
-            throw new AppError(502, m.errors.join(' ').slice(0, 400) || 'Oturum hata verdi');
+            if (m.subtype === 'error_max_turns') throw new AppError(409, tx(`Ajan ${MAX_TURNS} adımda bitiremedi`, `The agent could not finish in ${MAX_TURNS} steps`));
+            throw new AppError(502, m.errors.join(' ').slice(0, 400) || tx('Oturum hata verdi', 'The session failed'));
           }
           if (m.is_error) throw new AppError(502, m.result.slice(0, 400));
           const usage = await session.getContextUsage({ detail: 'summary' }).catch(() => null);
@@ -164,7 +165,7 @@ export const claudeAdapter: AgentAdapter = {
           return;
         }
       }
-      throw new AppError(502, 'Claude Code yanıt vermeden kapandı');
+      throw new AppError(502, tx('Claude Code yanıt vermeden kapandı', 'Claude Code closed without responding'));
     } finally {
       req.signal.removeEventListener('abort', stop);
       await stopping;

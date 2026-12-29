@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { tx } from './lang.ts';
 
-const line = z.string().trim().max(500).refine((v) => !/[\r\n]/.test(v), 'Komut tek satır olmalı');
+const line = z.string().trim().max(500).refine((v) => !/[\r\n]/.test(v), { error: () => tx('Komut tek satır olmalı', 'The command must be a single line') });
 
 /** Projenin onaylanmış kalite komutları. Komutları kullanıcı yazar veya onaylar, ajan değiştiremez. */
 export const Checks = z.strictObject({

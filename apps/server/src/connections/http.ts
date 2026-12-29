@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ApiFormat, ConnectionProvider, ModelOption, SubscriptionProvider } from '@orca/shared';
+import { type ApiFormat, type ConnectionProvider, type ModelOption, type SubscriptionProvider, tx } from '@orca/shared';
 import { AppError } from '../errors.ts';
 
 export type ApiProvider = Exclude<ConnectionProvider, SubscriptionProvider>;
@@ -36,7 +36,7 @@ export async function send(target: ApiTarget, path: string, body?: object, optio
   const url = new URL(`${base.replace(/\/+$/, '')}${path}`);
   const extra = target.headers ?? {};
   if ((target.key || Object.keys(extra).length) && url.protocol === 'http:' && !isLoopback(url)) {
-    throw new AppError(400, 'API anahtarı şifresiz adrese gönderilmez. https kullan.');
+    throw new AppError(400, tx('API anahtarı şifresiz adrese gönderilmez. https kullan.', 'API keys are not sent to unencrypted addresses. Use https.'));
   }
   const keyHeader = target.keyHeader ?? { openai: 'authorization', anthropic: 'x-api-key', gemini: 'x-goog-api-key' }[format];
   const headers: Record<string, string> = {
@@ -54,14 +54,14 @@ export async function send(target: ApiTarget, path: string, body?: object, optio
     });
   } catch {
     options.signal?.throwIfAborted();
-    if (timeout.aborted) throw new AppError(502, 'Sunucu zamanında yanıt vermedi');
-    throw new AppError(502, 'Sunucuya ulaşılamadı. Adresi ve sunucunun açık olduğunu kontrol et.');
+    if (timeout.aborted) throw new AppError(502, tx('Sunucu zamanında yanıt vermedi', 'The server did not respond in time'));
+    throw new AppError(502, tx('Sunucuya ulaşılamadı. Adresi ve sunucunun açık olduğunu kontrol et.', 'Could not reach the server. Check the address and that the server is running.'));
   }
 }
 
 export function rejectKeyErrors(res: Response, format: ApiFormat) {
   if (res.status === 401 || res.status === 403 || (format === 'gemini' && res.status === 400)) {
-    throw new AppError(400, 'Sağlayıcı API anahtarını kabul etmedi');
+    throw new AppError(400, tx('Sağlayıcı API anahtarını kabul etmedi', 'The provider rejected the API key'));
   }
 }
 
@@ -81,10 +81,10 @@ export async function listApiModels(target: ApiTarget): Promise<ModelOption[]> {
   rejectKeyErrors(res, format);
   // Model listesi sunmayan uyumlu sunucularda model adı elle yazılır.
   if (target.provider === 'compatible' && (res.status === 404 || res.status === 405)) return [];
-  if (!res.ok) throw new AppError(502, `Sağlayıcı ${res.status} hatası verdi`);
+  if (!res.ok) throw new AppError(502, tx(`Sağlayıcı ${res.status} hatası verdi`, `The provider returned error ${res.status}`));
   try {
     return parse(format, await res.json());
   } catch {
-    throw new AppError(502, 'Bu adres beklenen model listesini vermiyor. Adres genellikle /v1 ile biter.');
+    throw new AppError(502, tx('Bu adres beklenen model listesini vermiyor. Adres genellikle /v1 ile biter.', 'This address does not return the expected model list. The address usually ends with /v1.'));
   }
 }

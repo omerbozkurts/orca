@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import {
-  canLead, CLAUDE_MODELS, isBelow, LEVEL_TIER, levelUnder, MAX_DEPTH, type Agent, type AgentModel, type CreateAgentBody, type CreateRoleBody, type Department, type LockedField, type Role,
-  type Template, type UpdateAgentBody, type UpdateDepartmentBody, type UpdateProjectBody, type UpdateRoleBody,
+  canLead, CLAUDE_MODELS, isBelow, LEVEL_NAME, LEVEL_TIER, levelUnder, MAX_DEPTH, type Agent, type AgentModel, type CreateAgentBody, type CreateRoleBody, type Department, type LockedField, type Role,
+  type Template, type UpdateAgentBody, type UpdateDepartmentBody, type UpdateProjectBody, type UpdateRoleBody, tx, type Lang,
 } from '@orca/shared';
 import type { Repository } from '../db/repository.ts';
 import { conflict, notFound } from '../errors.ts';
 import type { EventBus } from '../events/bus.ts';
-import { agentId, agentName, departmentFor, freshContext, modelAt, newAgent } from './demo.ts';
-import { roles as builtin } from './roles.ts';
+import { agentId, agentName, departmentFor, freshContext, modelAt, newAgent, shortRole } from './demo.ts';
+import { builtinRoles, DEPARTMENTS, roleName } from './roles.ts';
 import { depthOf, isUnder } from './tree.ts';
 
 const COLORS = ['#7fa8dc', '#8dbd9b', '#d58fb0', '#c9a36a', '#9d8fd0', '#6fb3b8', '#c98a7a'];
@@ -48,28 +48,48 @@ export class OrgService {
   }
   /** Süren işin planı ve görevleri ekibe bağlıdır, bu yüzden iş bitmeden kimse çıkarılmaz. */
   #idle(projectId: string) {
-    if (this.#repo.openRun(projectId)) throw conflict('Süren iş varken ekipten ajan çıkarılamaz. Önce işi bitir veya iptal et.');
+    if (this.#repo.openRun(projectId)) throw conflict(tx('Süren iş varken ekipten ajan çıkarılamaz. Önce işi bitir veya iptal et.', 'Agents cannot be removed while a run is in progress. Finish or cancel the run first.'));
   }
   #checkDepartment(projectId: string, id: string | null) {
     if (id && !this.#repo.departments(projectId).some((d) => d.id === id)) throw notFound('Departman');
   }
   #checkDepth(team: Agent[]) {
-    if (team.some((a) => depthOf(team, a.id) > MAX_DEPTH)) throw conflict(`Ekip en çok ${MAX_DEPTH} katman olabilir`);
+    if (team.some((a) => depthOf(team, a.id) > MAX_DEPTH)) throw conflict(tx(`Ekip en çok ${MAX_DEPTH} katman olabilir`, `The team can have at most ${MAX_DEPTH} layers`));
   }
   /** Kıdemli ajanın altında yalnızca daha düşük kıdemli uzman olur. */
   #checkLevels(team: Agent[]) {
     for (const a of team) {
       const boss = team.find((m) => m.id === a.managerId);
       if (boss?.kind !== 'specialist') continue;
-      if (a.kind !== 'specialist') throw conflict(`${boss.name} altına yönetici bağlanamaz`);
-      if (!boss.level || !a.level || !isBelow(a.level, boss.level)) throw conflict(`${a.name}, ${boss.name} altında çalışamaz. Alttaki ajanın kıdemi daha düşük olmalı`);
+      if (a.kind !== 'specialist') throw conflict(tx(`${boss.name} altına yönetici bağlanamaz`, `A manager cannot report to ${boss.name}`));
+      if (!boss.level || !a.level || !isBelow(a.level, boss.level)) throw conflict(tx(`${a.name}, ${boss.name} altında çalışamaz. Alttaki ajanın kıdemi daha düşük olmalı`, `${a.name} cannot work under ${boss.name}. The agent below must be less senior`));
     }
   }
   #manager(team: Agent[], id: string) {
     const manager = team.find((a) => a.id === id);
     if (!manager) throw notFound('Yönetici');
-    if (!canLead(manager)) throw conflict(`${manager.name} bir uzman, altına ajan bağlanamaz. Önce kıdemini senior veya mid yap`);
+    if (!canLead(manager)) throw conflict(tx(`${manager.name} bir uzman, altına ajan bağlanamaz. Önce kıdemini senior veya mid yap`, `${manager.name} is a specialist, so agents cannot report to it. Set its seniority to senior or mid first`));
     return manager;
+  }
+
+  /** Hazır adlar yeni dile çevrilir. Kullanıcının verdiği adlara dokunulmaz. */
+  rename(from: Lang, to: Lang) {
+    if (from === to) return;
+    for (const { id: projectId } of this.#repo.projects()) this.#change(projectId, () => {
+      for (const d of this.#repo.departments(projectId)) {
+        const builtin = Object.values(DEPARTMENTS).find((b) => agentId(projectId, b.key) === d.id);
+        if (builtin?.name[from] === d.name) this.#repo.updateDepartment({ ...d, name: builtin.name[to] });
+      }
+      for (const a of this.#repo.agents(projectId)) {
+        const [before, after] = [roleName(a.roleId, from), roleName(a.roleId, to)];
+        if (!before || !after || a.locked.includes('name')) continue;
+        // Kıdem öneki ve sıra numarası korunur: "Senior Frontend 2".
+        const [old, next] = a.level ? [shortRole(before), shortRole(after)] : [before, after];
+        const prefix = a.level ? `${LEVEL_NAME[a.level]} ` : '';
+        const rest = a.name.startsWith(prefix + old) ? a.name.slice(prefix.length + old.length) : null;
+        if (rest !== null && /^( \d+)?$/.test(rest)) this.#repo.updateAgent({ ...a, name: prefix + next + rest });
+      }
+    });
   }
 
   updateProject(projectId: string, { autoTeam, budgetUsd, method, wipLimit }: UpdateProjectBody) {
@@ -104,7 +124,7 @@ export class OrgService {
     if (patch.parentId) {
       this.#checkDepartment(projectId, patch.parentId);
       for (let d = all.find((x) => x.id === patch.parentId); d; d = all.find((x) => x.id === d!.parentId)) {
-        if (d.id === id) throw conflict('Departman kendi altına taşınamaz');
+        if (d.id === id) throw conflict(tx('Departman kendi altına taşınamaz', 'A department cannot be moved under itself'));
       }
     }
     this.#change(projectId, () => this.#repo.updateDepartment({ ...department, ...patch }));
@@ -123,9 +143,9 @@ export class OrgService {
     const team = this.#repo.agents(o.projectId);
     const manager = this.#manager(team, o.managerId);
     const below = o.above === undefined ? undefined : team.find((a) => a.id === o.above && a.managerId === manager.id);
-    if (o.above !== undefined && !below) throw conflict('Bu bağlantı değişmiş, sayfayı yenileyip yeniden dene');
-    if (below && role.kind !== 'manager') throw conflict('Araya yalnızca yönetici eklenebilir');
-    if (o.level && role.kind !== 'specialist') throw conflict('Kıdem yalnızca uzmanlarda seçilir');
+    if (o.above !== undefined && !below) throw conflict(tx('Bu bağlantı değişmiş, sayfayı yenileyip yeniden dene', 'This link has changed, refresh the page and try again'));
+    if (below && role.kind !== 'manager') throw conflict(tx('Araya yalnızca yönetici eklenebilir', 'Only a manager can be inserted in between'));
+    if (o.level && role.kind !== 'specialist') throw conflict(tx('Kıdem yalnızca uzmanlarda seçilir', 'Seniority applies to specialists only'));
     const level = role.kind === 'specialist' ? o.level ?? levelUnder(manager) : null;
     const departmentId = o.departmentId !== undefined ? o.departmentId : manager.departmentId ?? below?.departmentId ?? null;
     this.#checkDepartment(o.projectId, departmentId);
@@ -145,12 +165,12 @@ export class OrgService {
     const { agent, team } = this.#agent(id);
     const next = { ...agent, ...patch };
     if (patch.departmentId !== undefined) this.#checkDepartment(agent.projectId, patch.departmentId);
-    if (patch.permission && agent.kind !== 'specialist') throw conflict('Yetki yalnızca uzmanlarda seçilir');
-    if (patch.level && agent.kind !== 'specialist') throw conflict('Kıdem yalnızca uzmanlarda seçilir');
+    if (patch.permission && agent.kind !== 'specialist') throw conflict(tx('Yetki yalnızca uzmanlarda seçilir', 'Permissions apply to specialists only'));
+    if (patch.level && agent.kind !== 'specialist') throw conflict(tx('Kıdem yalnızca uzmanlarda seçilir', 'Seniority applies to specialists only'));
     if (patch.managerId !== undefined && patch.managerId !== agent.managerId) {
-      if (agent.kind === 'orchestrator') throw conflict('Orkestratör taşınamaz');
+      if (agent.kind === 'orchestrator') throw conflict(tx('Orkestratör taşınamaz', 'The orchestrator cannot be moved'));
       const manager = this.#manager(team, patch.managerId);
-      if (isUnder(team, manager.id, id)) throw conflict(`${agent.name} kendi altındaki birine bağlanamaz`);
+      if (isUnder(team, manager.id, id)) throw conflict(tx(`${agent.name} kendi altındaki birine bağlanamaz`, `${agent.name} cannot report to someone below it`));
       this.#checkDepth(team.map((a) => (a.id === id ? next : a)));
       if (patch.level === undefined && agent.kind === 'specialist') next.level ??= levelUnder(manager);
       // Ajan yeni yöneticisinin departmanına geçer. Departmanı kullanıcı seçtiyse yerinde kalır.
@@ -188,10 +208,10 @@ export class OrgService {
   /** Geçmişi bozulmasın diye kayıt silinmez, arşivlenir. Altındakiler bir üst yöneticiye bağlanır. */
   removeAgent(id: string) {
     const { agent, team } = this.#agent(id);
-    if (agent.kind === 'orchestrator') throw conflict('Orkestratör silinemez');
+    if (agent.kind === 'orchestrator') throw conflict(tx('Orkestratör silinemez', 'The orchestrator cannot be deleted'));
     // Simülasyon senaryosu bu ajanlara kimlikleriyle görev verir.
     if (this.#project(agent.projectId).sample && agentId(agent.projectId, agent.roleId ?? '') === id) {
-      throw conflict('Örnek projenin başlangıç ekibi simülasyonda kullanılıyor, bu yüzden silinemez');
+      throw conflict(tx('Örnek projenin başlangıç ekibi simülasyonda kullanılıyor, bu yüzden silinemez', 'The sample project’s initial team is used by the simulation, so it cannot be deleted'));
     }
     this.#idle(agent.projectId);
     this.#change(agent.projectId, () => {
@@ -203,7 +223,7 @@ export class OrgService {
   // Roller
 
   roles(): Role[] {
-    return [...builtin, ...this.#repo.customRoles()];
+    return [...builtinRoles(), ...this.#repo.customRoles()];
   }
   createRole(body: CreateRoleBody): Role {
     this.#uniqueName(body.name);
@@ -219,21 +239,21 @@ export class OrgService {
   }
   removeRole(id: string) {
     this.#custom(id);
-    if (this.#repo.openRuns().some((r) => r.mode === 'agent')) throw conflict('Süren işin planı bu rolü kullanıyor olabilir. İş bitince sil.');
+    if (this.#repo.openRuns().some((r) => r.mode === 'agent')) throw conflict(tx('Süren işin planı bu rolü kullanıyor olabilir. İş bitince sil.', 'The current run’s plan may use this role. Delete it when the run is done.'));
     this.#repo.deleteRole(id);
   }
   #normal(role: Role): Role {
     return role.kind === 'manager' ? { ...role, permission: 'readonly' } : role;
   }
   #custom(id: string) {
-    if (builtin.some((r) => r.id === id)) throw conflict('Hazır roller değiştirilemez');
+    if (builtinRoles().some((r) => r.id === id)) throw conflict(tx('Hazır roller değiştirilemez', 'Built-in roles cannot be changed'));
     const role = this.#repo.customRoles().find((r) => r.id === id);
     if (!role) throw notFound('Rol');
     return role;
   }
   #uniqueName(name: string, except?: string) {
     const same = (r: Role) => r.id !== except && r.name.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr');
-    if (this.roles().some(same)) throw conflict('Bu adda bir rol var');
+    if (this.roles().some(same)) throw conflict(tx('Bu adda bir rol var', 'A role with this name already exists'));
   }
 
   // Şablonlar
@@ -243,7 +263,7 @@ export class OrgService {
   }
   saveTemplate(projectId: string, name: string): { id: string } {
     this.#project(projectId);
-    if (this.#repo.templates().some((t) => t.name.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr'))) throw conflict('Bu adda bir şablon var');
+    if (this.#repo.templates().some((t) => t.name.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr'))) throw conflict(tx('Bu adda bir şablon var', 'A template with this name already exists'));
     const departments = this.#repo.departments(projectId);
     const team = this.#repo.agents(projectId);
     const index = (list: { id: string }[], id: string | null) => (id ? list.findIndex((x) => x.id === id) : null);
@@ -262,7 +282,7 @@ export class OrgService {
   }
   /** Projenin ekibini şablondakiyle değiştirir. Orkestratörün kaydı kalır, ayarları şablondan gelir. */
   applyTemplate(projectId: string, templateId: string) {
-    if (this.#project(projectId).sample) throw conflict('Örnek projenin ekibi simülasyona bağlı, şablon uygulanamaz');
+    if (this.#project(projectId).sample) throw conflict(tx('Örnek projenin ekibi simülasyona bağlı, şablon uygulanamaz', 'The sample project’s team is tied to the simulation, so templates cannot be applied'));
     const data = this.#repo.templates().find((t) => t.id === templateId)?.data as TemplateData | undefined;
     if (!data) throw notFound('Şablon');
     this.#idle(projectId);

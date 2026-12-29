@@ -637,7 +637,11 @@ Durum yalnızca renkle değil, simge ve metinle de belirtilir.
 | **İş akışı** | Süren işin görevleri: ajan, rol, durum, planlanan ve gerçekleşen zaman. Pano (yalnızca işin yapıldığı görevler), liste ve zaman çizelgesi görünümü, ajan ve sprint süzgeci, çalışma biçimi seçimi. Görev seçilince ayrıntısı ve bağlı görevleri sağ panelde açılır. Kart sürüklenmez, durumu motor değiştirir |
 | **Değişiklikler** | Dosya farkları, görev ve ajan bazında, son onay |
 | **Geçmiş** | Projenin bütün işleri (sonuç, süre, token, tahmini ücret). Seçilen iş aynı şemada tekrar oynatılır: başlat, duraklat, hız, zaman çizgisi. Canlı durumdan ayrıdır, süren işi etkilemez |
-| **Ayarlar** | Eşzamanlı oturum sınırları ve kota dolunca otomatik geçiş. Model eşleme Bağlantılar'da, izinler ajan panelinde, bütçe proje seçeneklerindedir |
+| **Ayarlar** | Dil (Türkçe, English), eşzamanlı oturum sınırları ve kota dolunca otomatik geçiş. Model eşleme Bağlantılar'da, izinler ajan panelinde, bütçe proje seçeneklerindedir |
+
+**Dil:** Varsayılan Türkçedir. Arayüz metinleri `apps/web/src/tr.ts` ve `en.ts` dosyalarında, sunucunun ve ortak paketin metinleri kullanıldıkları yerde `tx(tr, en)` ile yazılır. Dil değişince hazır rol, ajan ve departman adları çevrilir, kullanıcının verdiği adlara dokunulmaz. İngilizcede her oturumun istemine kullanıcıya görünen metinleri İngilizce yazma kuralı eklenir. İstemlerin kendisi Türkçedir. Geçmiş kayıtlar yazıldıkları dilde kalır.
+
+**Projeyi çalıştırma:** Dosya ağacının altındaki "Çalıştır" düğmesi (başlatma yolu biliniyorsa mavi, yoksa koyu) projeyi kendi klasöründe başlatır (`apps/server/src/launch/`). Komut bilinen adlardan bulunur, ilk seferde kullanıcı onaylar ve projeye kaydedilir. Yalnızca `index.html` varsa komut gerekmez, sayfayı Orca yayınlar. Adres, komutun çıktısından okunur ve "Siteyi aç" bağlantısı olur. Sayfa kendiliğinden açılmaz, çünkü bazı projeler onu zaten kendisi açar. Süren işin aktarılmamış kopyası çalıştırılmaz. Proje durdurulunca, sekmesi veya Orca kapanınca süreç alt süreçleriyle biter.
 
 **Dosya renkleri** (öncelik sırasıyla, kapalı klasörde yazıyla belirtilir): camgöbeği = ajan şu an üzerinde çalışıyor, turuncu = son işte yapay zekâ değiştirdi, yeşil = Orca açıldığından beri diskte değişti. Renge ek olarak yazı da gösterilir. İlk ikisinin kaynağı `file.activity` olayı, yeşilin kaynağı klasör izleyicisidir. `node_modules` gibi klasörler izlenmez.
 
@@ -655,7 +659,7 @@ Kimlik sadedir: nötr zemin, tek vurgu rengi olarak camgöbeği (ana düğme, se
 
 | Tablo | Başlıca alanlar |
 |---|---|
-| `projects` | id, name, path, checks (hazırlık ve kontrol komutları), auto_team, budget_usd (iş başına), method (`free`, `kanban`, `scrum`), wip_limit, sample, opened_at |
+| `projects` | id, name, path, checks (hazırlık ve kontrol komutları), launch (onaylanmış başlatma komutu), auto_team, budget_usd (iş başına), method (`free`, `kanban`, `scrum`), wip_limit, sample, opened_at |
 | `connections` | id, provider, label, base_url, has_key, options (API biçimi, anahtar başlığı, ek başlık adları, seviye eşlemesi, fiyatlar) |
 | `roles` | id, name, kind, instructions, permission, tier, icon (yalnızca kullanıcının rolleri, hazır roller koddadır) |
 | `departments` | id, project_id, parent_id, name, color |
@@ -687,6 +691,7 @@ Kimlik sadedir: nötr zemin, tek vurgu rengi olarak camgöbeği (ana düğme, se
 | `GET/POST/DELETE /api/connections/:id/login` | Codex, Copilot veya OpenRouter (`openrouter` kimliğiyle) girişinin durumu, başlatılması ve iptali |
 | `GET/POST /api/projects/:id/git` | Git durumu, kullanıcı isteğiyle depo ve ilk commit |
 | `GET/PUT /api/projects/:id/checks` | Kayıtlı ve algılanan kalite kontrolleri |
+| `GET/POST/DELETE /api/projects/:id/launch` | Projenin çalışma durumu, başlatılması ve durdurulması |
 | `GET /api/runs/:id/diff` | Onay bekleyen değişiklikler |
 | `GET /api/fs/directories` | Klasör seçici (yalnızca klasör adları) |
 | `GET /api/projects/:id/org` | Organizasyon |
@@ -732,6 +737,7 @@ Ajanlar bilgisayarda komut çalıştırdığı için bu bölüm isteğe bağlı 
 - **Worktree güvenlik sınırı değildir.** Yalnızca dosya çakışmasını önler. Asıl sınır CLI'nin kendi sandbox'ı ve izin kurallarıdır. Windows'ta her sağlayıcının sandbox davranışı kendi fazında test edilmelidir. Docker ile sıkı izolasyon Faz 8'dedir.
 - Proje dosyalarındaki metinler veridir. Bir README'deki "şu komutu çalıştır" ifadesi izin kurallarını değiştiremez.
 - Sunucu yalnızca `127.0.0.1` dinler. Başlangıçta üretilen oturum jetonu, `Origin` ve `Host` denetimi uygulanır, çünkü açık bir web sitesi yerel sunucuya istek atabilir.
+- "Çalıştır" düğmesi projeyi kullanıcının yetkisiyle, sandbox olmadan başlatır. Bu yüzden komutu yalnızca kullanıcı onaylar, ajan değiştiremez. Orca'nın yayınladığı sayfa yalnızca `127.0.0.1` dinler, `Host` denetler ve nokta ile başlayan dosyaları vermez.
 - Loglarda ve olaylarda anahtar biçimindeki değerler maskelenir.
 - Bağlantı ekranı, proje kodunun hangi sağlayıcıya gönderildiğini belirtir.
 

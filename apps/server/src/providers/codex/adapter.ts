@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { tx } from '@orca/shared';
 import { requireChatGpt, subscriptionEnv } from '../../connections/cli.ts';
 import { AppError } from '../../errors.ts';
 import { safeGitEnv } from '../../git/git.ts';
@@ -45,13 +46,13 @@ const toolsOf = (item: Item): { name: string; input: Record<string, unknown> }[]
 
 async function toError(server: AppServer, error: TurnError | null): Promise<AppError> {
   const info = typeof error?.codexErrorInfo === 'string' ? error.codexErrorInfo : '';
-  const text = (error?.message ?? 'Codex oturumu hata verdi').replace(/\s+/g, ' ').slice(0, 400);
+  const text = (error?.message ?? tx('Codex oturumu hata verdi', 'The Codex session failed')).replace(/\s+/g, ' ').slice(0, 400);
   if (QUOTA.has(info)) {
     const limits = await server.call<{ rateLimits?: { primary?: Limit; secondary?: Limit } }>('account/rateLimits/read', {}).catch(() => null);
     const full = [limits?.rateLimits?.primary, limits?.rateLimits?.secondary].filter((l) => l && l.usedPercent >= 100).map((l) => l!.resetsAt ?? 0);
     return new QuotaError(quotaText(Math.max(0, ...full)));
   }
-  if (info === 'unauthorized') return new AppError(409, 'Codex oturumu veya API anahtarı kabul edilmedi. Bağlantıyı kontrol et');
+  if (info === 'unauthorized') return new AppError(409, tx('Codex oturumu veya API anahtarı kabul edilmedi. Bağlantıyı kontrol et', 'The Codex session or API key was rejected. Check the connection'));
   if (['modelNotFound', 'badRequest', 'contextWindowExceeded'].includes(info)) return new AppError(409, `Codex: ${text}`);
   return new AppError(502, `Codex: ${text}`);
 }

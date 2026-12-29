@@ -47,7 +47,7 @@ mkdirSync('node_modules', { recursive: true }); appendFileSync('node_modules/kez
 });
 
 it('eşzamanlılık sınırı ayardan gelir', async () => {
-  expect((await call('GET', '/api/settings')).json()).toEqual({ maxSessions: 4, maxPerProvider: 3, autoSwitch: true });
+  expect((await call('GET', '/api/settings')).json()).toEqual({ maxSessions: 4, maxPerProvider: 3, autoSwitch: true, language: 'tr' });
   expect((await call('PUT', '/api/settings', { maxSessions: 0, maxPerProvider: 3 })).statusCode).toBe(400);
   expect((await call('PUT', '/api/settings', { maxSessions: 1, maxPerProvider: 1 })).statusCode).toBe(204);
   await create();

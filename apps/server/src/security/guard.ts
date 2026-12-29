@@ -1,4 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { tx } from '@orca/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 const COOKIE = 'orca_session';
@@ -23,16 +24,16 @@ export function installGuard(app: FastifyInstance, ports: number[]) {
   app.addHook('onRequest', async (req, reply) => {
     // Orca başka bir sayfanın içine gömülüp kullanıcıya fark ettirmeden tıklatılamaz.
     reply.headers({ 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff' });
-    if (!hosts.has(req.headers.host ?? '')) return reply.code(403).send({ error: 'Geçersiz Host' });
+    if (!hosts.has(req.headers.host ?? '')) return reply.code(403).send({ error: tx('Geçersiz Host', 'Invalid Host') });
     const { origin } = req.headers;
-    if (origin !== undefined && !origins.has(origin)) return reply.code(403).send({ error: 'Geçersiz Origin' });
+    if (origin !== undefined && !origins.has(origin)) return reply.code(403).send({ error: tx('Geçersiz Origin', 'Invalid Origin') });
 
     const path = req.url.split('?')[0]!;
     if (!path.startsWith('/api/')) return;
     const opening = path === '/api/session' && req.method === 'POST';
     const socket = req.headers.upgrade?.toLowerCase() === 'websocket';
-    if ((opening || socket) && origin === undefined) return reply.code(403).send({ error: 'Origin gerekli' });
-    if (!opening && !hasToken(req)) return reply.code(401).send({ error: 'Oturum gerekli' });
+    if ((opening || socket) && origin === undefined) return reply.code(403).send({ error: tx('Origin gerekli', 'Origin required') });
+    if (!opening && !hasToken(req)) return reply.code(401).send({ error: tx('Oturum gerekli', 'Session required') });
   });
 
   app.post('/api/session', async (_req, reply) =>

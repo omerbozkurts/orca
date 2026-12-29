@@ -1,8 +1,12 @@
-import type { Agent } from '@orca/shared';
+import { lang, type Agent } from '@orca/shared';
+
+const ENGLISH = `
+
+The user has set Orca to English. Write everything the user may read in English: titles, goals, criteria, summaries, questions, reasons, review notes and documents. This overrides any language implied above. Keep the project's own language for its code and content.`;
 
 /** Kullanıcının ajana yazdığı talimat her oturumun istemine eklenir. */
-export const withInstructions = (prompt: string, agent: Agent) => (agent.instructions
-  ? `${prompt}\n\nKullanıcının bu ajana özel talimatı. Yukarıdaki kurallarla çelişirse yukarıdakiler geçerlidir:\n${agent.instructions}` : prompt);
+export const withInstructions = (prompt: string, agent: Agent) => `${prompt}${lang() === 'en' ? ENGLISH : ''}${agent.instructions
+  ? `\n\nKullanıcının bu ajana özel talimatı. Yukarıdaki kurallarla çelişirse yukarıdakiler geçerlidir:\n${agent.instructions}` : ''}`;
 
 const WEB = `- Web'de arama yapabilirsin. Bir siteyi açmak kullanıcıya sorulur, bu yüzden önce arama sonuçlarından yararlan ve yalnızca gerekli kaynağı aç.
 - Arama metnine ve adreslere projedeki kodu, adları, kişisel bilgiyi veya anahtarları yazma.

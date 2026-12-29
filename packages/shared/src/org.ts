@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AgentKind, Method, Tier } from './domain.ts';
+import { tx } from './lang.ts';
 
 /** Uzmanın görev sırasında yapabildikleri (mimari bölüm 13). Orkestratör ve yöneticinin yetkisini motor belirler. */
 export const Permission = z.enum(['readonly', 'reviewer', 'developer']);
@@ -43,9 +44,9 @@ export interface Role {
 }
 export interface Template { id: string; name: string; agents: number; createdAt: string }
 
-const name = z.string().trim().min(1).max(60).refine((v) => !/[\r\n]/.test(v), 'Ad tek satır olmalı');
+const name = z.string().trim().min(1).max(60).refine((v) => !/[\r\n]/.test(v), { error: () => tx('Ad tek satır olmalı', 'The name must be a single line') });
 const instructions = z.string().trim().max(4000);
-const color = z.string().regex(/^#[0-9a-f]{6}$/i, 'Geçersiz renk');
+const color = z.string().regex(/^#[0-9a-f]{6}$/i, { error: () => tx('Geçersiz renk', 'Invalid color') });
 
 const roleFields = {
   name, icon: RoleIcon, kind: AgentKind.exclude(['orchestrator']), tier: Tier, instructions, permission: Permission,

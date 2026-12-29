@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { agentState, type Agent, type Workspace } from '@orca/shared';
+import { agentState, locale, type Agent, type Workspace } from '@orca/shared';
 import { api } from '../api.ts';
 import { Icon } from '../icons.tsx';
 import { useStore } from '../store/workspace.ts';
@@ -62,7 +62,7 @@ export function ActivityTab({ agent }: { agent: Agent }) {
     <ol className="space-y-2">
       {mine.map((l) => (
         <li key={l.id} className="flex gap-3">
-          <time className="text-soft tabular-nums">{new Date(l.ts).toLocaleTimeString('tr-TR')}</time><span>{l.text}</span>
+          <time className="text-soft tabular-nums">{new Date(l.ts).toLocaleTimeString(locale())}</time><span>{l.text}</span>
         </li>
       ))}
       {all.length > limit && <li><button type="button" className="btn py-1" onClick={() => setLimit(limit + 500)}>{tr.older(Math.min(500, all.length - limit))}</button></li>}

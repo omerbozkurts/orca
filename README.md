@@ -1,8 +1,12 @@
 # Orca
 
+[English](README.en.md)
+
 Çok ajanlı proje orkestrasyon aracı. Nasıl kullanılacağı: [KILAVUZ.md](KILAVUZ.md). Mimari ve yapım planı: [MIMARI.md](MIMARI.md).
 
 Yeni proje yalnızca orkestratörle açılır. İsteğini kısaca yazarsın, orkestratör gereken ekibi ve planı önerir. Yeni bir ürün istiyorsan önce Araştırmacı ve Sistem Mimarı çalışır, bulguları ve kararları `docs/` klasörüne yazar, yapım planı buna göre ayrıca onayına gelir. Onaylayınca uzmanlar projenin ayrı git kopyalarında paralel çalışır, yöneticiler teslimleri inceleyip birleştirir. Birleşen iş projenin kendi test, lint ve derleme komutlarından ve kalite ekibinin incelemesinden geçer, sorun çıkarsa en çok üç tur düzeltilir. Sonuç, kalite raporuyla birlikte sen onaylayınca projeye aktarılır. Küçük işleri tek bir ajana da verebilirsin. Her ajana ayrı bir sağlayıcı ve model seçebilirsin. Ekip işi, tek ajana göre belirgin biçimde daha çok token harcar. Örnek proje ekip akışını model kullanmadan simüle eder.
+
+Arayüz Türkçe ve İngilizcedir, dil Ayarlar'dan değişir.
 
 Uzmanlara kıdem verebilirsin: senior güçlü, mid dengeli, junior hızlı modelle çalışır. Senior ve mid, altındaki ekibe iş böler. Büyük piramit daha çok token harcar.
 

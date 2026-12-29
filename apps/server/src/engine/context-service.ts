@@ -1,5 +1,5 @@
 import {
-  fixedTokens, MIN_COMPACT_WINDOW, shouldCompact, type AgentContext, type ContextItem, type ContextPatch, type EventPayload,
+  fixedTokens, MIN_COMPACT_WINDOW, shouldCompact, type AgentContext, type ContextItem, type ContextPatch, type EventPayload, tx,
 } from '@orca/shared';
 import type { Repository } from '../db/repository.ts';
 import { AppError, conflict, notFound } from '../errors.ts';
@@ -57,10 +57,10 @@ export class ContextService {
       for (const id of wanted.keys()) {
         const item = c.items.find((i) => i.id === id);
         if (!item) throw notFound('Bağlam ögesi');
-        if (item.locked) throw new AppError(400, `${item.name} kapatılamaz`);
+        if (item.locked) throw new AppError(400, tx(`${item.name} kapatılamaz`, `${item.name} cannot be turned off`));
       }
       const compactWindow = patch.compactWindow ?? c.compactWindow;
-      if (compactWindow > c.windowTokens) throw new AppError(400, 'Sıkıştırma boyutu model bağlamından büyük olamaz');
+      if (compactWindow > c.windowTokens) throw new AppError(400, tx('Sıkıştırma boyutu model bağlamından büyük olamaz', 'The compaction size cannot exceed the model context'));
       return {
         ...c,
         compactWindow,
@@ -98,13 +98,13 @@ export class ContextService {
 
   compact(agentId: string) {
     const agent = this.#agent(agentId);
-    if (!this.#repo.project(agent.projectId)?.sample) throw conflict('Gerçek ajanda konuşma, sıkıştırma boyutuna ulaşınca özetlenir');
-    if (agent.context.messageTokens === 0) throw conflict('Sıkıştırılacak konuşma yok');
+    if (!this.#repo.project(agent.projectId)?.sample) throw conflict(tx('Gerçek ajanda konuşma, sıkıştırma boyutuna ulaşınca özetlenir', 'For real agents, the conversation is summarized when it reaches the compaction size'));
+    if (agent.context.messageTokens === 0) throw conflict(tx('Sıkıştırılacak konuşma yok', 'There is no conversation to compact'));
     return this.#compact(agentId, 'compact');
   }
 
   clear(agentId: string, reason: Reason = 'clear') {
-    if (this.#repo.hasOpenTask(agentId)) throw conflict('Ajanın açık görevi var. Görev bitince temizlenebilir.');
+    if (this.#repo.hasOpenTask(agentId)) throw conflict(tx('Ajanın açık görevi var. Görev bitince temizlenebilir.', 'The agent has an open task. You can clear it when the task is done.'));
     return this.#save(agentId, reason, (c) => ({ ...c, messageTokens: 0 }));
   }
 

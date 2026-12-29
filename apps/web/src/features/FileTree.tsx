@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { Agent, FileEntry } from '@orca/shared';
 import { api } from '../api.ts';
 import { Icon } from '../icons.tsx';
@@ -55,7 +55,8 @@ function Folder({ path, depth, ...tree }: TreeProps & { path: string; depth: num
   return <ul>{data?.map((entry) => <Row key={entry.path} entry={entry} depth={depth} {...tree} />)}</ul>;
 }
 
-export function FileTree({ projectId, agents, open }: { projectId: string; agents: Agent[]; open: boolean }) {
+/** `children` sütunun altında, sol alt köşede durur. */
+export function FileTree({ projectId, agents, open, children }: { projectId: string; agents: Agent[]; open: boolean; children: ReactNode }) {
   const view = useStore((s) => s.view);
   const files = useStore((s) => s.files);
   const statuses = useMemo(() => fileStatuses(view, files), [view, files]);
@@ -67,6 +68,7 @@ export function FileTree({ projectId, agents, open }: { projectId: string; agent
         <Folder path="" depth={0} projectId={projectId} agents={agents} statuses={statuses} expanded={expanded}
           toggle={(path, open) => setExpanded((e) => ({ ...e, [path]: open }))} />
       </div>
+      {children}
     </nav>
   );
 }

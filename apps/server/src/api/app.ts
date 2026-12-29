@@ -8,8 +8,8 @@ import Fastify from 'fastify';
 import { z } from 'zod';
 import {
   AgentModel, TestConnectionBody, ApplyTemplateBody, ApprovalBody, Checks, ContextPatch, CreateAgentBody, CreateConnectionBody, CreateDepartmentBody,
-  CreateRoleBody, CreateRunBody, DEFAULT_WIP, MessageBody, OpenProjectBody, SaveTemplateBody, Settings, UpdateAgentBody, UpdateDepartmentBody, UpdateProjectBody, UpdateRoleBody,
-  UpdateConnectionBody, type AgentRecord, type Connection, type FileChange, type OrcaEvent, type RunHistory, type ServerMessage, type Workspace,
+  CreateRoleBody, CreateRunBody, DEFAULT_WIP, LaunchBody, MessageBody, OpenProjectBody, SaveTemplateBody, Settings, UpdateAgentBody, UpdateDepartmentBody, UpdateProjectBody, UpdateRoleBody,
+  UpdateConnectionBody, type AgentRecord, type Connection, type FileChange, type OrcaEvent, type Project, type RunHistory, type ServerMessage, type Workspace, lang, setLang, tx,
 } from '@orca/shared';
 import type { SecretStore } from '../connections/secrets.ts';
 import { ConnectionService, type LoginTools } from '../connections/service.ts';
@@ -22,7 +22,8 @@ import { AppError, conflict, notFound } from '../errors.ts';
 import { EventBus } from '../events/bus.ts';
 import { listDirectories, listFiles, projectRoot, readFile } from '../files/project-files.ts';
 import { WatcherPool } from '../files/watcher.ts';
-import { agentId, seedDemo, seedOrchestrator, writeSampleFile } from '../org/demo.ts';
+import { Launcher } from '../launch/launcher.ts';
+import { agentId, DEMO_PROJECT, seedDemo, seedOrchestrator, writeSampleFile } from '../org/demo.ts';
 import { AgentFiles } from '../org/agent-files.ts';
 import { castOf } from '../org/tree.ts';
 import { OrgService } from '../org/service.ts';
@@ -76,7 +77,9 @@ export async function buildApp(options: AppOptions) {
   const org = new OrgService(repo, bus);
   const files = new AgentFiles(repo, bus, join(dirname(options.worktrees), 'ajanlar'), (error) => app.log.error(error));
   const watchers = new WatcherPool();
+  const launcher = new Launcher(repo);
   app.decorate('orca', { org, connections, repo, bus, contexts, runs, agentRuns });
+  setLang(repo.settings().language);
   seedDemo(repo, bus, options.samplePath);
   runs.recover();
   agentRuns.recover();
@@ -86,7 +89,7 @@ export async function buildApp(options: AppOptions) {
     if (error instanceof z.ZodError) return reply.code(400).send({ error: z.prettifyError(error) });
     const status = (error as { statusCode?: number }).statusCode ?? 500;
     if (status >= 500) app.log.error(error);
-    return reply.code(status).send({ error: status >= 500 ? 'Beklenmeyen sunucu hatası' : (error as Error).message });
+    return reply.code(status).send({ error: status >= 500 ? tx('Beklenmeyen sunucu hatası', 'Unexpected server error') : (error as Error).message });
   });
 
   installGuard(app, options.ports);
@@ -99,7 +102,9 @@ export async function buildApp(options: AppOptions) {
     return project;
   };
 
-  app.get('/api/projects', () => repo.projects());
+  const shown = (p: Project): Project => (p.id === DEMO_PROJECT ? { ...p, name: tx(p.name, 'my-website (sample)') } : p);
+
+  app.get('/api/projects', () => repo.projects().map(shown));
   app.post('/api/projects', async (req) => {
     const path = await projectRoot(OpenProjectBody.parse(req.body).path);
     return bus.transaction(() => {
@@ -114,11 +119,12 @@ export async function buildApp(options: AppOptions) {
     });
   });
   /** Yalnızca sekmeyi kapatır. Proje klasörü, işler ve ayarlar kalır. */
-  app.post('/api/projects/:id/close', (req, reply) => {
+  app.post('/api/projects/:id/close', async (req, reply) => {
     const project = projectOf(req.params);
-    if (repo.openRun(project.id)) throw conflict('Bu projede süren bir iş var. Önce işi bitir veya iptal et.');
+    if (repo.openRun(project.id)) throw conflict(tx('Bu projede süren bir iş var. Önce işi bitir veya iptal et.', 'This project has a run in progress. Finish or cancel it first.'));
     repo.setProjectOpen(project.id, false);
     watchers.close(project.id);
+    await launcher.stop(project.id);
     return reply.code(204).send();
   });
   const viewRoot = (params: unknown) => {
@@ -135,13 +141,33 @@ export async function buildApp(options: AppOptions) {
   app.get('/api/projects/:id/checks', (req) => agentRuns.checks(projectOf(req.params).id));
   app.put('/api/projects/:id/checks', (req, reply) => {
     const project = projectOf(req.params);
-    if (project.sample) throw conflict('Örnek projede kontrol çalıştırılmaz');
+    if (project.sample) throw conflict(tx('Örnek projede kontrol çalıştırılmaz', 'Checks do not run in the sample project'));
     agentRuns.saveChecks(project.id, Checks.parse(req.body));
     return reply.code(204).send();
   });
+  const launchable = (params: unknown) => {
+    const project = projectOf(params);
+    if (project.sample) throw conflict(tx('Örnek proje çalıştırılmaz', 'The sample project cannot be run'));
+    return project.id;
+  };
+  app.get('/api/projects/:id/launch', (req) => launcher.state(launchable(req.params)));
+  app.post('/api/projects/:id/launch', async (req) => {
+    const project = launchable(req.params);
+    await launcher.start(project, LaunchBody.parse(req.body).command);
+    return launcher.state(project);
+  });
+  app.delete('/api/projects/:id/launch', async (req) => {
+    const project = launchable(req.params);
+    await launcher.stop(project);
+    return launcher.state(project);
+  });
   app.get('/api/settings', () => repo.settings());
   app.put('/api/settings', (req, reply) => {
-    agentRuns.saveSettings(Settings.parse(req.body));
+    const settings = Settings.parse(req.body);
+    const before = lang();
+    setLang(settings.language);
+    agentRuns.saveSettings(settings);
+    org.rename(before, settings.language);
     return reply.code(204).send();
   });
   app.get('/api/projects/:id/runs', (req) => repo.runSummaries(projectOf(req.params).id));
@@ -178,7 +204,7 @@ export async function buildApp(options: AppOptions) {
   app.get('/api/projects/:id/org', (req): Workspace => {
     const project = projectOf(req.params);
     return {
-      project, departments: repo.departments(project.id), agents: repo.agents(project.id),
+      project: shown(project), departments: repo.departments(project.id), agents: repo.agents(project.id),
       afterSeq: repo.replayStart(project.id),
     };
   });
@@ -268,10 +294,10 @@ export async function buildApp(options: AppOptions) {
 
   app.get('/api/events', { websocket: true }, (socket, req) => {
     const query = EventQuery.safeParse(req.query);
-    if (!query.success) return socket.close(1008, 'Geçersiz istek');
+    if (!query.success) return socket.close(1008, tx('Geçersiz istek', 'Invalid request'));
     const { projectId, afterSeq } = query.data;
     const project = repo.project(projectId);
-    if (!project) return socket.close(1008, 'Proje bulunamadı');
+    if (!project) return socket.close(1008, tx('Proje bulunamadı', 'Project not found'));
     const send = (message: ServerMessage) => socket.send(JSON.stringify(message));
     // Kayıt okuma ve abonelik aynı döngü adımında yapılır, arada olay kaçmaz.
     const backlog = repo.events(projectId, afterSeq);
@@ -294,7 +320,7 @@ export async function buildApp(options: AppOptions) {
 
   if (existsSync(webDist)) await app.register(fastifyStatic, { root: webDist });
 
-  app.addHook('preClose', async () => { runs.stop(); watchers.closeAll(); await connections.stop(); await agentRuns.stop(); files.close(); });
+  app.addHook('preClose', async () => { runs.stop(); watchers.closeAll(); await launcher.stopAll(); await connections.stop(); await agentRuns.stop(); files.close(); });
   app.addHook('onClose', () => { db.close(); });
   return app;
 }
