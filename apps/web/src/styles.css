@@ -1,0 +1,114 @@
+@import 'tailwindcss';
+@import '@xyflow/react/dist/base.css';
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-assign: var(--assign);
+  --color-deliver: var(--deliver);
+  --color-revise: var(--revise);
+  --color-ask: var(--ask);
+  --color-danger: var(--danger);
+  --color-petrol: var(--petrol);
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+  --ground: #15171b;
+  --surface: #1c1f24;
+  --raised: #252930;
+  --line: #353a43;
+  --ink: #e8e9ec;
+  --soft: #a2a8b4;
+  --assign: #6aa8ff;
+  --deliver: #5fd39a;
+  --revise: #f3a35c;
+  --ask: #b99bff;
+  --danger: #ff8a80;
+  --petrol: #45b3c4;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --ground: #eef0f2;
+  --surface: #fafbfb;
+  --raised: #e4e7ea;
+  --line: #c9ced5;
+  --ink: #1d2127;
+  --soft: #565e6b;
+  --assign: #1c5dbb;
+  --deliver: #117042;
+  --revise: #9a4e0a;
+  --ask: #6d48c9;
+  --danger: #b3261e;
+  --petrol: #0b6b7d;
+}
+
+html, body, #root { height: 100%; }
+body { @apply bg-ground font-sans text-sm text-ink; }
+
+@layer base {
+  button:not(:disabled) { cursor: pointer; }
+  button:disabled { @apply cursor-not-allowed opacity-50; }
+  :focus-visible { outline: 2px solid var(--assign); outline-offset: 2px; }
+}
+
+@layer components {
+  .btn { @apply rounded-md border border-line bg-raised px-3 py-1.5 font-medium transition-colors enabled:hover:border-soft; }
+  .field { @apply min-w-0 rounded-md border border-line bg-ground px-2 py-1.5 placeholder:text-soft disabled:opacity-60; }
+  .btn-main { @apply rounded-md bg-ink px-3 py-1.5 font-medium text-ground transition-opacity enabled:hover:opacity-85; }
+}
+
+/* Sağ paneldeki ekip ağacı. Çizgi, yöneticinin simgesinin ortasından iner. */
+.tree-icon { @apply flex size-7 shrink-0 items-center justify-center rounded-md border border-line bg-surface; }
+.tree-branch { margin-left: 23px; }
+.tree-branch > .tree-item { position: relative; padding-left: 15px; }
+.tree-branch > .tree-item::before {
+  content: ''; position: absolute; left: 0; top: 0; width: 23px; height: 25px;
+  border: solid var(--line); border-width: 0 0 1.5px 1.5px; border-bottom-left-radius: 8px;
+}
+.tree-branch > .tree-item:not(:last-child)::after {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1.5px solid var(--line);
+}
+.tree-branch > .tree-item[data-active='true']::before { border-color: var(--assign); z-index: 1; }
+
+/* Kenarlar */
+.edge-path { stroke: var(--line); stroke-width: 1.5; fill: none; transition: stroke 300ms; }
+.edge-path[data-active='true'] { stroke: color-mix(in srgb, var(--kind) 55%, var(--line)); stroke-width: 2; }
+
+/* Hüzme: yalnızca offset-distance ve opacity değişir. */
+.beam-dot {
+  position: absolute; top: 0; left: 0; pointer-events: none;
+  offset-path: var(--path); offset-rotate: 0deg; offset-anchor: center;
+  animation: beam calc(1.6s / var(--speed, 1)) cubic-bezier(0.45, 0.05, 0.35, 1) both;
+  animation-delay: calc(var(--i) * 28ms / var(--speed, 1));
+  animation-direction: var(--direction);
+}
+.beam-dot > i {
+  display: block; width: calc(11px - var(--i) * 1px); height: calc(11px - var(--i) * 1px);
+  border-radius: 50%; background: var(--kind); opacity: calc(1 - var(--i) * 0.12);
+}
+.beam-head { pointer-events: auto; cursor: pointer; padding: 14px; }
+.beam-head > i { box-shadow: 0 0 10px 3px color-mix(in srgb, var(--kind) 65%, transparent); }
+.beam:hover .beam-dot, [data-paused='true'] .beam-dot { animation-play-state: paused; }
+@keyframes beam {
+  from { offset-distance: 0%; opacity: 0; }
+  8%, 92% { opacity: 1; }
+  to { offset-distance: 100%; opacity: 0; }
+}
+
+.beam-flash { stroke: var(--kind); stroke-width: 3; fill: none; animation: flash 900ms ease-out both; }
+@keyframes flash { from { opacity: 1; } to { opacity: 0; } }
+
+.node-enter { animation: node-enter 360ms cubic-bezier(0.2, 0.8, 0.3, 1) backwards; }
+/* transform kullanılmaz: React Flow bağlantı noktalarını bu sırada ölçer, çizgiler kartın içinden başlar. */
+@keyframes node-enter { from { opacity: 0; filter: blur(8px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+  .node-enter { animation: none; }
+}
