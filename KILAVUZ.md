@@ -1,0 +1,80 @@
+# Orca kullanım kılavuzu
+
+## Başlangıç
+
+1. Proje klasöründe `npm install`, sonra `npm run dev` çalıştır ve http://127.0.0.1:5173 adresini aç.
+2. Sağ üstteki **Bağlantılar**'dan bir model kaynağı bağla. Claude Code ve Codex, bilgisayarındaki kendi oturumunu kullanır. API anahtarı gereken servisleri "Yeni bağlantı" ile eklersin. Anahtar Windows Kimlik Bilgisi Yöneticisi'nde saklanır.
+3. **+** ile projenin klasörünü aç. Klasör kopyalanmaz, olduğu yerde açılır.
+4. Projede git yoksa sohbetin altındaki **Git'i hazırla ve ilk commit'i at** düğmesine bas.
+
+Önce denemek istersen örnek projeyi aç. Orada her şey simülasyondur, model çalışmaz ve token harcanmaz.
+
+## Bir işi yürütmek
+
+1. Ne istediğini alttaki sohbete yaz. Kısa bir cümle yeter, eksik kalan önemli bir şey varsa orkestratör sorar.
+2. Orkestratör ekibi ve planı önerir. Plan kartında görevleri, ajanları ve modelleri görürsün. Önceki işlerin varsa yaklaşık token aralığı da yazar. Modeli karttan değiştirebilir, planda değişiklik istiyorsan sohbete yazabilirsin.
+3. **Planı onayla** deyince ajanlar çalışmaya başlar. Yeni bir ürün istediysen önce araştırma ve mimari yapılır, yapım planı ayrıca onayına gelir.
+4. Bir ajan izin gerektiren bir komut çalıştırmak isterse sana sorar. Komutu okumadan izin verme, senin yetkinle çalışır.
+5. İş bitince kalite denetimi yapılır. **Değişiklikler** ekranında sonucu incele. Beğenmediğin yeri sohbete yazarsan ekip düzeltir.
+6. **Aktar** deyince değişiklikler projene birleşir. Bu ana kadar dosyaların değişmez. Orca hiçbir şeyi uzak depoya göndermez.
+
+Küçük işlerde sohbetin altındaki "İşi yapacak" listesinden tek bir ajan seç. Ekip işine göre çok daha az token harcar.
+
+## Ekranlar
+
+| Ekran | Ne gösterir |
+|---|---|
+| Ekip | Ajanların şeması, kimin çalıştığı ve aralarındaki aktarımlar |
+| Görevler | Görevlerin listesi, durumu, süresi ve hangi görevin hangisini beklediği |
+| Kod | Seçtiğin dosyanın içeriği ve yapısı |
+| Değişiklikler | Aktarılmayı bekleyen değişiklikler ve kalite raporu |
+| Geçmiş | Projedeki bütün işler. **Oynat** ile bir işi baştan izlersin |
+
+Şemadaki mavi hüzme görev verildiğini, yeşil teslim edildiğini, turuncu düzeltme istendiğini gösterir. Dosya ağacında petrol mavisi şu an çalışılan, turuncu yapay zekânın değiştirdiği, yeşil bu oturumda değişen dosyadır.
+
+Bir işi yeniden oynatmak model çalıştırmaz ve süren işi etkilemez. Uzun beklemeler kısaltılır.
+
+## Ekibi düzenlemek
+
+- Bir ajana tıklayınca sağda modeli, ayarları, görevi, etkinliği ve bağlamı açılır.
+- Ajanı başka bir yöneticiye bağlamak için kartını yöneticinin üstüne sürükle veya ajanın **Ayarlar** sekmesinden yöneticisini seç.
+- Bağlantı çizgisindeki **+** araya yönetici ekler. Kartın altındaki ok ekibi daraltır.
+- Uzmanlara kıdem verebilirsin. Senior güçlü, mid dengeli, junior hızlı modelle çalışır.
+- Elle değiştirdiğin alan kilitlenir, orkestratör onu değiştiremez.
+- Kurduğun ekibi **Şablonlar**'dan kaydedip başka projede kullanabilirsin.
+
+## Bir şey ters giderse
+
+| Durum | Ne olur, ne yapabilirsin |
+|---|---|
+| Görev başarısız oldu | Yöneticisi yeniden dener, daha güçlü modele verir veya görevi böler. İki deneme de yetmezse iş duraklar. Ajana başka model seçip **Sürdür** de |
+| Ajan 10 dakikadır ses vermiyor | Üstte uyarı çıkar, ajan beklemeye devam eder. İstersen **Duraklat**, sonra **Sürdür** |
+| Kota veya bütçe doldu | O bağlantı durur, diğer ajanlar sürer. Ajana başka model seç veya bekleyip sürdür |
+| Kontrol komutu başarısız oldu | İş en çok üç tur düzeltilir, sonra karar sana gelir |
+| Aktarırken çakışma çıktı | Projede bu arada commit atmışsın demektir. Sohbetten ekibe düzeltmesini söyle |
+| Sunucu kapandı veya bilgisayar yeniden başladı | İş duraklatılmış açılır, **Sürdür** kaldığı yerden devam ettirir |
+
+## Token ve hız
+
+- **Token** sekmesi her ajanın bağlamını gösterir. Kullanılmayan araçları kapatmak ve biten ajanların konuşmasını temizlemek harcamayı azaltır.
+- Bütçeyi orkestratörün ayarlarından koyarsın. Tahminidir ve yalnızca API anahtarıyla yapılan harcamayı sayar.
+- Sağ üstteki **Ayarlar**'dan aynı anda çalışan ajan sayısını değiştirirsin. Yüksek sınır işi hızlandırır ama abonelik kotasını daha çabuk doldurur.
+- **Kontroller**'deki "Bu komutu her görevin kopyasında da çalıştır" seçeneği, ajanların kendi kopyalarında test çalıştırabilmesini sağlar. Büyük projede her görevi yavaşlatır.
+
+## Klavye
+
+| Tuş | Yer | İşlev |
+|---|---|---|
+| Tab | Her yer | Sonraki alana geçer. Şema tek durak sayılır |
+| Ok tuşları | Şema | Yöneticiye, ekibe veya yandaki ajana geçer |
+| Enter | Şema | Ajanın ayrıntılarını açar |
+| Home | Şema | Orkestratöre döner |
+| Sol ve sağ ok, Home, End | Sekmeler | Sekme değiştirir |
+| Ok tuşları, Home, End | Zaman çizgisi | Oynatmada ileri veya geri gider |
+| Esc | Pencereler | Pencereyi kapatır |
+
+Ajanı başka yöneticiye bağlamak için sürüklemek gerekmez, ajanın **Ayarlar** sekmesindeki yönetici listesi aynı işi yapar. Windows'ta animasyonları kapattıysan hüzme yerine bağlantı çizgisi kısa süre parlar.
+
+## Veriler nerede
+
+Orca'nın veritabanı ve ajanların çalışma kopyaları `%LOCALAPPDATA%\Orca` klasöründedir. Yedek almak için sunucuyu kapatıp bu klasörü kopyala. API anahtarları bu klasörde değildir, yeni bilgisayarda yeniden girilir.
