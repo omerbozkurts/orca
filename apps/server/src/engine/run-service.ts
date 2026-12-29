@@ -43,7 +43,7 @@ export class RunService extends RunBase {
         this.cancel(run.id);
         continue;
       }
-      if (run.status !== 'paused' && !this.repo.pendingApproval(run.id)) this.setStatus(run.id, 'paused');
+      if (run.status !== 'paused' && !this.repo.pendingApproval(run.id)) this.setStatus(run.id, 'paused', this.repo.lastEventAt(run.id));
     }
   }
 

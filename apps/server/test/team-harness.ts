@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach } from 'vitest';
+import type { AgentRunOptions } from '../src/engine/agent-run-service.ts';
 import type { PlanTask } from '../src/engine/decisions.ts';
 import { gitInit } from '../src/git/git.ts';
 import { agentId, seedTeam } from '../src/org/demo.ts';
@@ -66,7 +67,7 @@ export const status = (agent: string) => Object.values(view().tasks).filter((t) 
 export const count = (purpose: string, agent?: string) => requests.filter((r) => r.purpose === purpose && (!agent || nameOf(r.agentId) === agent)).length;
 export const untilAborted = (req: SessionRequest) => new Promise((_, reject) => { req.signal.addEventListener('abort', () => reject(new Error('durdu'))); });
 
-export const boot = async (silenceMs?: number) => { app = await start(dir.path, 10_000, adapter, { codex: adapter, openai: adapter, compatible: adapter }, silenceMs); };
+export const boot = async (silenceMs?: number, modelsOf?: AgentRunOptions['modelsOf']) => { app = await start(dir.path, 10_000, adapter, { codex: adapter, openai: adapter, compatible: adapter }, silenceMs, modelsOf); };
 export function setup(seed: (repo: App['orca']['repo'], projectId: string) => void = seedTeam) {
   beforeEach(async () => {
   dir = tempDir();

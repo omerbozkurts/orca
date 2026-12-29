@@ -9,7 +9,7 @@ import { z } from 'zod';
 import {
   AgentModel, TestConnectionBody, ApplyTemplateBody, ApprovalBody, Checks, ContextPatch, CreateAgentBody, CreateConnectionBody, CreateDepartmentBody,
   CreateRoleBody, CreateRunBody, DEFAULT_WIP, MessageBody, OpenProjectBody, SaveTemplateBody, Settings, UpdateAgentBody, UpdateDepartmentBody, UpdateProjectBody, UpdateRoleBody,
-  UpdateConnectionBody, type FileChange, type OrcaEvent, type RunHistory, type ServerMessage, type Workspace,
+  UpdateConnectionBody, type AgentRecord, type Connection, type FileChange, type OrcaEvent, type RunHistory, type ServerMessage, type Workspace,
 } from '@orca/shared';
 import type { SecretStore } from '../connections/secrets.ts';
 import { ConnectionService, type LoginTools } from '../connections/service.ts';
@@ -23,6 +23,7 @@ import { EventBus } from '../events/bus.ts';
 import { listDirectories, listFiles, projectRoot, readFile } from '../files/project-files.ts';
 import { WatcherPool } from '../files/watcher.ts';
 import { agentId, seedDemo, seedOrchestrator, writeSampleFile } from '../org/demo.ts';
+import { AgentFiles } from '../org/agent-files.ts';
 import { castOf } from '../org/tree.ts';
 import { OrgService } from '../org/service.ts';
 import { newPageScenario, SCENARIO_VERSION } from '../providers/fake/new-page.ts';
@@ -39,7 +40,7 @@ declare module 'fastify' {
   interface FastifyInstance { orca: Services }
 }
 
-export interface AppOptions { dbPath: string; samplePath: string; secrets: SecretStore; ports: number[]; fakeSpeed: number; logger?: boolean; worktrees: string; adapters?: AgentRunOptions['adapters']; retryDelays?: number[]; checkTimeout?: number; silenceMs?: number;
+export interface AppOptions { dbPath: string; samplePath: string; secrets: SecretStore; ports: number[]; fakeSpeed: number; logger?: boolean; worktrees: string; adapters?: AgentRunOptions['adapters']; retryDelays?: number[]; checkTimeout?: number; silenceMs?: number; modelsOf?: AgentRunOptions['modelsOf'];
   /** Testteki sahte giriş araçları. */
   tools?: Partial<LoginTools>;
   /** Yeni projenin başlangıç ekibi. Varsayılan yalnızca orkestratördür, testler hazır ekip verebilir. */
@@ -64,13 +65,16 @@ export async function buildApp(options: AppOptions) {
   const connections = new ConnectionService(repo, options.secrets, { ...options.tools, copilot });
   const codex = codexAdapter(options.tools?.codex);
   const api = apiAdapter({ directory: join(dirname(options.worktrees), 'sohbetler') });
+  // Sahte ajanlı testlerde gerçek araçlara sorulmaz.
+  const modelsOf = options.modelsOf ?? (options.adapters ? undefined : (c: Connection) => connections.models(c.id));
   const agentRuns = new AgentRunService(repo, bus, contexts, {
     adapters: options.adapters ?? { 'claude-code': claudeAdapter, anthropic: claudeAdapter, codex, openai: codex, copilot: copilotAdapter(copilot), gemini: api, compatible: api },
-    worktrees: options.worktrees, targetOf: (c) => connections.target(c),
+    worktrees: options.worktrees, targetOf: (c) => connections.target(c), ...(modelsOf && { modelsOf }),
     onError: (error) => app.log.error(error), ...(options.retryDelays && { retryDelays: options.retryDelays }),
     ...(options.checkTimeout && { checkTimeout: options.checkTimeout }), ...(options.silenceMs && { silenceMs: options.silenceMs }),
   });
   const org = new OrgService(repo, bus);
+  const files = new AgentFiles(repo, bus, join(dirname(options.worktrees), 'ajanlar'), (error) => app.log.error(error));
   const watchers = new WatcherPool();
   app.decorate('orca', { org, connections, repo, bus, contexts, runs, agentRuns });
   seedDemo(repo, bus, options.samplePath);
@@ -253,6 +257,11 @@ export async function buildApp(options: AppOptions) {
     await serviceOf(approval.runId).resolveApproval(approval.id, decision, tiers);
     return reply.code(204).send();
   });
+  app.get('/api/agents/:id/record', (req): AgentRecord => {
+    const agent = id(req.params);
+    if (!repo.agent(agent)) throw notFound('Ajan');
+    return files.read(agent);
+  });
   app.patch('/api/agents/:id/context', (req) => contexts.update(id(req.params), ContextPatch.parse(req.body)));
   app.post('/api/agents/:id/context/compact', (req) => contexts.compact(id(req.params)));
   app.post('/api/agents/:id/context/clear', (req) => contexts.clear(id(req.params)));
@@ -285,7 +294,7 @@ export async function buildApp(options: AppOptions) {
 
   if (existsSync(webDist)) await app.register(fastifyStatic, { root: webDist });
 
-  app.addHook('preClose', async () => { runs.stop(); watchers.closeAll(); await connections.stop(); await agentRuns.stop(); });
+  app.addHook('preClose', async () => { runs.stop(); watchers.closeAll(); await connections.stop(); await agentRuns.stop(); files.close(); });
   app.addHook('onClose', () => { db.close(); });
   return app;
 }

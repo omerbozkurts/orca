@@ -31,14 +31,14 @@ export abstract class RunBase {
     return `${run.id}:${key}`;
   }
 
-  protected setStatus(id: string, to: RunStatus) {
+  protected setStatus(id: string, to: RunStatus, until?: string) {
     this.bus.transaction(() => {
       const run = this.run(id);
       if (isRunOver(run.status)) throw conflict('İş zaten bitti');
       if (run.status === 'paused' && to === 'paused') throw conflict('İş zaten duraklatılmış');
       assertRunTransition(run.status, to, run.pausedFrom);
       this.repo.setRunStatus(id, to, to === 'paused' ? run.status : null);
-      this.bus.emit('run.status_changed', this.scope(run), { from: run.status, to });
+      this.bus.emit('run.status_changed', this.scope(run), { from: run.status, to, ...(until && { until }) });
     });
   }
 

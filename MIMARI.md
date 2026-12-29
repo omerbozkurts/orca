@@ -349,7 +349,7 @@ interface TaskResult {
 | Durum | Davranış |
 |---|---|
 | Geçici hata (ağ, 429, 5xx) | Artan beklemeyle 3 deneme |
-| Kota veya bakiye doldu | O bağlantı durur, diğer bağlantıların ajanları sürer. İlerleyecek iş kalmayınca iş duraklar, kullanıcı başka model seçer veya bekler |
+| Kota veya bakiye doldu | O bağlantı durur, ajanları hazır başka bir bağlantıya geçer (7.4) ve kullanıcıya bildirilir. Bütçe dolunca geçiş yapılmaz. Uygun bağlantı yoksa diğer ajanlar sürer, ilerleyecek iş kalmayınca iş duraklar, kullanıcı başka model seçer veya bekler |
 | Görev başarısız | Diğer ajanlar sürer. Görevi veren yönetici karar verir: yeniden dene, bir üst seviyenin modelini kullan, böl veya kullanıcıya taşı (aşağıda) |
 | Düzeltme döngüsü | Görev başına en fazla 3, sonra kullanıcıya sorulur |
 | Kalite döngüsü | İş başına en fazla 3 |
@@ -491,7 +491,13 @@ Diğer sağlayıcıların eşlemesi koda sabitlenmez. Kullanıcı bağlantının
 
 **Öncelik:** kullanıcının görev seçimi → kullanıcının ajan kilidi → orkestratörün seçimi → rol varsayılanı.
 
-Kod inceleyici mümkünse kodu yazandan farklı bir sağlayıcı veya modelle çalışır. Başka sağlayıcıya otomatik geçiş varsayılan olarak kapalıdır, çünkü ücret ve proje kodunun gideceği yer değişir.
+Kod inceleyici mümkünse kodu yazandan farklı bir sağlayıcı veya modelle çalışır.
+
+**Yeni ajanın bağlantısı** (`connections/pool.ts`): Orkestratöre hazır bağlantılar ve seviyelerinin modelleri verilir. Model listesi alınamayan bağlantı hazır sayılmaz. Eşleme yapılmamışsa seviye model adından tahmin edilir, 60'tan çok modeli olan katalogda tahmin yapılmaz. Orkestratörün seçimi doğrulanır. Boş bıraktığında Orca seviyeye en yakın modeli, eşitlikte en az kullanılan bağlantıyı seçer. Araştırma rolüne web'de arayabilen araç aranır. Ücretli bağlantı, ekip onu zaten kullanmıyorsa kendiliğinden seçilmez. Seçim plan onayında görünür.
+
+**Kota dolunca otomatik geçiş** varsayılan olarak açıktır, Ayarlar'dan kapatılır. Ajan en çok bir seviye farkla başka hazır bağlantıya geçer ve sohbette bildirilir. Kullanıcının kilitlediği model değişmez. Ücretli bağlantı yalnızca projede zaten kullanılıyorsa veya proje bütçesi varsa seçilir. Geçiş, proje kodunun gideceği sağlayıcıyı değiştirir, bu yüzden ayarın yanında yazar.
+
+**Ajan dosyası** (`org/agent-files.ts`): Her ajanın birimi, görev tanımı, yapacağı ve yaptığı iş, veri klasöründeki `ajanlar/<proje>/<ajan>.md` dosyasında tutulur. Veritabanından üretilir, elle düzenlenmez. Yarım görevi devralan model bu kaydı isteminde alır.
 
 ---
 
@@ -595,8 +601,8 @@ Metin 60 karakterde kısaltılır, tamamı üzerine gelince görünür.
 
 - Rol simgesi, ad, departman rengi
 - Model ve bağlantı türü (abonelik veya API)
-- Durum: boşta, çalışıyor, bekliyor, onay istiyor, tamamladı, hata
-- Kartın altında canlı iş metni ve geçen süre
+- Durum: boşta, çalışıyor, bekliyor, onay istiyor, tamamladı, hata. Kendi görevi olmayan inceleyici, denetimini teslim edince "tamamladı" görünür ve kartında sonucu yazar
+- Kartın altında canlı iş metni ve çalışılan süre. İş duraklatılınca, Orca kapalıyken ve ajan alt görev, inceleme veya onay beklerken süre durur
 
 Durum yalnızca renkle değil, simge ve metinle de belirtilir.
 
@@ -631,7 +637,7 @@ Durum yalnızca renkle değil, simge ve metinle de belirtilir.
 | **İş akışı** | Süren işin görevleri: ajan, rol, durum, planlanan ve gerçekleşen zaman. Pano (yalnızca işin yapıldığı görevler), liste ve zaman çizelgesi görünümü, ajan ve sprint süzgeci, çalışma biçimi seçimi. Görev seçilince ayrıntısı ve bağlı görevleri sağ panelde açılır. Kart sürüklenmez, durumu motor değiştirir |
 | **Değişiklikler** | Dosya farkları, görev ve ajan bazında, son onay |
 | **Geçmiş** | Projenin bütün işleri (sonuç, süre, token, tahmini ücret). Seçilen iş aynı şemada tekrar oynatılır: başlat, duraklat, hız, zaman çizgisi. Canlı durumdan ayrıdır, süren işi etkilemez |
-| **Ayarlar** | Eşzamanlı oturum sınırları. Model eşleme Bağlantılar'da, izinler ajan panelinde, bütçe proje seçeneklerindedir |
+| **Ayarlar** | Eşzamanlı oturum sınırları ve kota dolunca otomatik geçiş. Model eşleme Bağlantılar'da, izinler ajan panelinde, bütçe proje seçeneklerindedir |
 
 **Dosya renkleri** (öncelik sırasıyla, kapalı klasörde yazıyla belirtilir): camgöbeği = ajan şu an üzerinde çalışıyor, turuncu = son işte yapay zekâ değiştirdi, yeşil = Orca açıldığından beri diskte değişti. Renge ek olarak yazı da gösterilir. İlk ikisinin kaynağı `file.activity` olayı, yeşilin kaynağı klasör izleyicisidir. `node_modules` gibi klasörler izlenmez.
 
@@ -883,7 +889,7 @@ Codex (oturum + API), Gemini (API), OpenAI uyumlu uç noktalar, model eşleme, b
 - Codex'te her komut ve dosya değişikliği Orca'nın onayından geçer. Eklenti, kanca, tarayıcı, MCP ve TTY kapalıdır. `thread/start` her zaman `read-only` açılır, yazma izni turda verilir. Aksi halde Codex, klasörü kullanıcının `config.toml` dosyasına güvenilir diye yazar.
 - Codex oturumu yalnızca ChatGPT hesabıyla kabul edilir, ortamdaki API anahtarları alt sürece geçmez. OpenAI anahtarı Codex'e ortam değişkeniyle verilir, çalıştırdığı komutlardan gizlenir.
 - API modelleri konuşmayı saklamadığı için konuşma `sohbetler\` altında durur ve 30 gün sonra, sunucu açıldıktan sonraki ilk API oturumunda silinir.
-- Kota, bakiye veya bütçe dolunca yalnızca o bağlantı durur, diğer ajanlar sürer. İlerleyecek iş kalmayınca iş duraklar. Kullanıcı ajana başka model seçip veya bekleyip sürdürür. Kısa hız sınırlarında döngü en çok 60 saniye kendisi bekler.
+- Kota veya bakiye dolunca ajanlar hazır başka bir bağlantıya geçer (7.4). Geçilemezse veya bütçe dolduysa yalnızca o bağlantı durur, diğer ajanlar sürer. İlerleyecek iş kalmayınca iş duraklar. Kullanıcı ajana başka model seçip veya bekleyip sürdürür. Kısa hız sınırlarında döngü en çok 60 saniye kendisi bekler.
 - Oturum sağlayıcılar arasında taşınmaz. Yarım görevde bağlantı değişirse yeni ajan görevin tamamını ve dosyaların son durumunu görür.
 - Bütçe iş başınadır ve tahminidir. Anahtarı olan bağlantılar sayılır, abonelikler ve anahtarsız yerel modeller sayılmaz. Anthropic dışındaki ücretli modelde bütçe için kullanıcının fiyat girmesi gerekir. Paralel oturumlar sınırı bir model çağrısı kadar aşabilir.
 - Kabul (28 Aralık 2026): Codex oturumu (gpt-5.6-luna) ile Claude Haiku aynı ekip işinde çalıştı ve sonuç aktarıldı. Kota, bütçe ve API döngüsü sahte sunucularla doğrulandı. Gemini, OpenAI ve uyumlu servisler gerçek anahtarla denenmedi.

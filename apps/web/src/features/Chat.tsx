@@ -15,10 +15,11 @@ const short = (model: string) => model.replace(/^claude-/, '');
 function PlanList({ plan, tiers, setTiers, agents }: { agents: Agent[]; plan: PlanPreview; tiers: Tiers; setTiers: (tiers: Tiers) => void }) {
   const { data: connections = [] } = useConnections();
   const modelOf = (t: PlanPreview['tasks'][number]) => {
-    // Yeni ajan, ekipteki ilk üstünün bağlantısını kullanır.
+    // Bağlantısı seçilmemiş yeni ajan, ekipteki ilk üstünün bağlantısını kullanır.
     let owner = t.agentId;
-    for (let n; (n = plan.newAgents.find((a) => a.id === owner));) owner = n.managerId;
-    const connection = connections.find((c) => c.id === agents.find((a) => a.id === owner)?.connectionId);
+    let chosen: string | undefined;
+    for (let n; !chosen && (n = plan.newAgents.find((a) => a.id === owner)); owner = n.managerId) chosen = n.connectionId;
+    const connection = connections.find((c) => c.id === (chosen ?? agents.find((a) => a.id === owner)?.connectionId));
     return (connection && tierModels(connection)[tiers[t.id]!]) ?? t.model;
   };
   return (
@@ -37,7 +38,7 @@ function PlanList({ plan, tiers, setTiers, agents }: { agents: Agent[]; plan: Pl
         </li>
       ))}
       {plan.stage === 'discovery' && <li className="text-soft">{tr.discoveryNote}</li>}
-      {plan.newAgents.map((n) => <li key={n.id} className="rounded-md bg-raised px-2 py-1">{tr.willJoin(n.name, n.managerName)} <span className="text-soft">{n.reason}</span></li>)}
+      {plan.newAgents.map((n) => <li key={n.id} className="rounded-md bg-raised px-2 py-1">{tr.willJoin(n.name, n.managerName, `${n.connection ? `${n.connection}, ` : ''}${short(n.model)}`)} <span className="text-soft">{n.reason}</span></li>)}
     </ol>
   );
 }

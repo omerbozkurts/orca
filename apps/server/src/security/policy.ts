@@ -31,6 +31,9 @@ function insideWorktree(root: string, path: string): string | null {
 const GIT_WRITE = /\bgit\b(?:\s+-\S+(?:\s+[^\s-]\S*)?)*\s+(push|commit|checkout|switch|branch|reset|rebase|merge|stash|clean|worktree|remote|config|tag|gc|restore|update-ref|filter-branch|cherry-pick|revert|am|pull|fetch|clone)\b/i;
 const SYSTEM = /\b(shutdown|schtasks|setx|regedit|reg\s+(add|delete|import)|netsh|bcdedit|diskpart|mkfs|sudo|runas|format\s+[a-z]:)\b/i;
 const REMOVE = /\b(rm|rmdir|del|erase|rd|unlink|shred|Remove-Item)\b/i;
+/** Kullanıcının ekranında pencere açan komutlar. `npm start` gibi komutlar kapsam dışıdır. */
+const OPENS = /(^|[;&|(\n]\s*|\bcmd(\.exe)?\s+\/{1,2}c\s+)(start|explorer(\.exe)?|xdg-open|open|Start-Process|saps|Invoke-Item|ii)(\s|$)/i;
+const BROWSER = /(^|[;&|(\n]\s*)(google-chrome|chrome|msedge|firefox|brave)(\s|$)|\b(chrome|msedge|firefox|brave)\.exe\b/i;
 const OUTSIDE = /(^|[\s"'=,:])(~|\/|[a-z]:|\$|%\w+%|\\\\)|\.\.([\\/\s"']|$)/i;
 const SIMPLE = /^[\w\s./:=@,'"+-]+$/;
 const SAFE = /^(git\s+(status|diff|log|show|ls-files|blame)|ls|pwd|echo|cat|head|tail|wc|grep)(\s|$)/;
@@ -106,6 +109,7 @@ function evaluate(root: string, tool: string, input: Record<string, unknown>): V
   if (forms.some((c) => GIT_WRITE.test(c))) return deny('Git geçmişini ve dalları Orca yönetir. Dosyaları düzenlemen yeterli, commit gerekmez.');
   if (forms.some((c) => SECRET.test(c))) return deny('Kimlik bilgisi dosyalarına erişilemez.');
   if (forms.some((c) => SYSTEM.test(c))) return deny('Sistem ayarlarını değiştiren komutlar kapalı.');
+  if (forms.some((c) => OPENS.test(c) || (BROWSER.test(c) && !/--headless\b/.test(c)))) return deny('Kullanıcının ekranında pencere veya tarayıcı açılamaz. Gerekiyorsa görünmez (headless) dene.');
   if (forms.some((c) => REMOVE.test(c)) && forms.some((c) => OUTSIDE.test(c))) return deny('Çalışma klasörü dışında silme yapılamaz.');
   // Zincirin her parçası tek başına güvenliyse bütünü de güvenlidir.
   const readsOnly = (part: string) => SIMPLE.test(part) && SAFE.test(part)

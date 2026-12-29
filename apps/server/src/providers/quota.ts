@@ -7,6 +7,9 @@ export class QuotaError extends AppError {
   }
 }
 
+/** Kullanıcının koyduğu bütçe sınırı. Başka bağlantıya geçilmez, karar kullanıcınındır. */
+export class BudgetError extends QuotaError {}
+
 /** `resetsAt` saniye cinsindendir. */
 export function quotaText(resetsAt?: number | null) {
   if (!resetsAt || resetsAt * 1000 < Date.now()) return 'kullanım sınırı doldu';

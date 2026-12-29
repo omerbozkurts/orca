@@ -86,7 +86,7 @@ function parse(answer: string): unknown {
 export const copilotAdapter = (runtime: CopilotRuntime): AgentAdapter => ({
   async *run(req): AsyncGenerator<AgentEvent> {
     req.signal.throwIfAborted();
-    const client = runtime.open(req.cwd, await safeGitEnv(req.cwd));
+    const client = runtime.open(req.cwd, { ORCA_NO_OPEN: '1', ...await safeGitEnv(req.cwd) });
     const events: SessionEvent[] = [];
     let wake = () => {};
     const abort = () => wake();

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { CLAUDE_MODELS, tierModels, type Agent, type AgentContext, type AgentKind, type ContextItem, LEVEL_NAME, LEVEL_TIER, type Level, type Role, type Tier } from '@orca/shared';
+import { CLAUDE_MODELS, tierModels, type Agent, type AgentContext, type AgentKind, type AgentModel, type ContextItem, LEVEL_NAME, LEVEL_TIER, type Level, type Role, type Tier } from '@orca/shared';
 import type { Repository } from '../db/repository.ts';
 import type { EventBus } from '../events/bus.ts';
 import { DEPARTMENTS, roles } from './roles.ts';
@@ -68,13 +68,13 @@ export function modelAt(repo: Repository, connectionId: string | null, tier: Tie
   return connection ? tierModels(connection)[tier] ?? fallback : CLAUDE_MODELS[tier];
 }
 
-/** Rolden yeni ajan. Yöneticisinin bağlantısıyla başlar. Kıdemi varsa model seviyesini kıdem belirler. */
-export function newAgent(repo: Repository, projectId: string, role: Role, team: Agent[], manager: Agent, level: Level | null = null): Agent {
+/** Rolden yeni ajan. `choice` yoksa yöneticisinin bağlantısıyla başlar. Kıdemi varsa model seviyesini kıdem belirler. */
+export function newAgent(repo: Repository, projectId: string, role: Role, team: Agent[], manager: Agent, level: Level | null = null, choice?: AgentModel): Agent {
   const tier = level ? LEVEL_TIER[level] : role.tier;
   const connection = manager.connectionId ? repo.connection(manager.connectionId) : undefined;
   return {
     id: agentId(projectId, `${role.id}-${randomUUID().slice(0, 8)}`), departmentId: manager.departmentId, managerId: manager.id, roleId: role.id,
-    name: agentName(role.name, level, team), icon: role.icon, kind: role.kind, tier, level, model: modelAt(repo, manager.connectionId, tier, manager.model), connectionId: connection?.id ?? 'claude', context: freshContext(role.kind),
+    name: agentName(role.name, level, team), icon: role.icon, kind: role.kind, tier, level, model: choice?.model ?? modelAt(repo, manager.connectionId, tier, manager.model), connectionId: choice?.connectionId ?? connection?.id ?? 'claude', context: freshContext(role.kind),
     instructions: role.instructions, permission: role.permission, locked: [],
   };
 }
@@ -91,8 +91,8 @@ export function departmentFor(repo: Repository, projectId: string, roleId: strin
 }
 
 /** Planla ekibe katılan ajan. */
-export function hire(repo: Repository, projectId: string, role: Role, managerId: string, level: Level | null = null): Agent {
-  const agent = newAgent(repo, projectId, role, repo.agents(projectId), repo.agent(managerId)!, level);
+export function hire(repo: Repository, projectId: string, role: Role, managerId: string, level: Level | null = null, choice?: AgentModel): Agent {
+  const agent = newAgent(repo, projectId, role, repo.agents(projectId), repo.agent(managerId)!, level, choice);
   agent.departmentId ??= departmentFor(repo, projectId, role.id);
   repo.insertAgent(projectId, agent, repo.nextPosition(projectId));
   return agent;

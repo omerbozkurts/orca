@@ -1,6 +1,6 @@
 import { canLead, isBelow, isBlocking, Level, MAX_DEPTH, Severity, Tier, type Agent, type Role } from '@orca/shared';
 import { z } from 'zod';
-import { roles as builtin } from '../org/roles.ts';
+import { DISCOVERY_ROLES, roles as builtin } from '../org/roles.ts';
 import { tierProblem } from '../org/tiers.ts';
 import { depthOf } from '../org/tree.ts';
 
@@ -38,6 +38,8 @@ export const RunPlan = ManagerPlan.extend({
     id: z.string().min(1).describe('Görevlerde agentId olarak kullanılacak geçici kimlik'),
     roleId: z.string(), managerId: z.string().describe('Bağlanacağı ajanın kimliği. Bu listedeki başka bir yeni ajanın geçici kimliği de olabilir'), reason: z.string(),
     level: Level.optional().describe('Yalnızca uzmanlarda: senior, mid veya junior. Tek uzman yetiyorsa boş bırak'),
+    connectionId: z.string().optional().describe('Ajanın kullanacağı bağlantının kimliği. Yalnızca sana bağlantı listesi verildiyse yaz'),
+    model: z.string().optional().describe('Boş bırak, Orca doldurur'),
   })).describe('Yalnızca mevcut ekipte uygun ajan yoksa'),
 });
 export type RunPlan = z.infer<typeof RunPlan>;
@@ -126,6 +128,26 @@ function hiringProblem(newAgents: NewAgent[], managers: Agent[], roles: readonly
   return { hired };
 }
 
+/** Orkestratör tek tek uzmanlarla uğraşmasın: aynı alandan birden çok geliştirici bir yöneticiye bağlanır. */
+function crowdProblem(newAgents: NewAgent[], team: Agent[], roles: readonly Role[]): string | null {
+  const head = team.find((a) => a.kind === 'orchestrator');
+  if (!head) return null;
+  const areaOf = (roleId: string | null) => {
+    const role = roles.find((r) => r.id === roleId);
+    return role?.kind === 'specialist' && role.permission === 'developer' && role.area !== 'product' && !DISCOVERY_ROLES.includes(role.id) ? role.area : undefined;
+  };
+  for (const a of newAgents.filter((n) => n.managerId === head.id)) {
+    const area = areaOf(a.roleId);
+    const same = area && [...newAgents, ...team].filter((b) => b.managerId === head.id && areaOf(b.roleId) === area);
+    if (!same || same.length < 2) continue;
+    const isBoss = (roleId: string | null) => roles.some((r) => r.id === roleId && r.kind === 'manager' && r.area === area);
+    const boss = [...team, ...newAgents].find((b) => isBoss(b.roleId))?.id;
+    const role = roles.find((r) => isBoss(r.id))?.id ?? 'proje-y';
+    return `Aynı alandan birden çok uzman doğrudan sana bağlanamaz: ${same.map((b) => b.id).join(', ')}. Yeni uzmanları ${boss ? `${boss} altına bağla` : `${role} rolünde bir yönetici ekleyip onun altına bağla`} ve işi ona ver`;
+  }
+  return null;
+}
+
 const LIMIT = { senior: 5, mid: 4, junior: 2 } as const;
 
 /** Şemanın denetleyemediği kurallar. Sorun yoksa null. */
@@ -138,6 +160,8 @@ export function planProblem(plan: { tasks: PlanTask[]; newAgents?: RunPlan['newA
   if (new Set(newAgents.map((a) => a.id)).size !== newAgents.length || newAgents.some((a) => taken.has(a.id))) return 'Yeni ajan kimlikleri benzersiz olmalı';
   const hiring = hiringProblem(newAgents, managers, roles);
   if ('problem' in hiring) return hiring.problem;
+  const crowd = crowdProblem(newAgents, [...new Map([...managers, ...allowed].map((a) => [a.id, a])).values()], roles);
+  if (crowd) return crowd;
   const { hired } = hiring;
   const team: Member[] = [...allowed, ...managers.filter((m) => !allowed.some((a) => a.id === m.id)), ...hired];
   // Altına yeni uzman bağlanan yönetici de artık görev alabilir.

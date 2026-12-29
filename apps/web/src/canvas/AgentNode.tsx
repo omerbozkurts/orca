@@ -1,7 +1,7 @@
 import { Handle, Position, useViewportStore, type Node, type NodeProps } from '@xyflow/react';
 import { memo, useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { agentState, LEVEL_NAME, type Agent, type PlanPreview, type TaskView } from '@orca/shared';
+import { agentState, LEVEL_NAME, workedMs, type Agent, type PlanPreview, type TaskView } from '@orca/shared';
 import { Icon, statusColor } from '../icons.tsx';
 import { useAgentModel, useStore } from '../store/workspace.ts';
 import { tr } from '../tr.ts';
@@ -14,19 +14,19 @@ export type ProposalNodeType = Node<{ proposal: PlanPreview['newAgents'][number]
 /** Uzaktan bakınca kart yalnızca adı ve durum simgesini gösterir. */
 const useFar = () => useViewportStore((s) => s.transform[2] < 0.55);
 
+/** Görevde çalışılan süre. Ajan beklerken ve iş duraklatılmışken durur. */
 export function Elapsed({ task }: { task: TaskView }) {
   const [now, setNow] = useState(() => Date.now());
   // Tekrar oynatmada süre son gösterilen olaya göredir.
   const shown = useStore((s) => (s.readOnly ? Date.parse(s.view.lastTs ?? '') : null));
-  const running = !task.endedAt && shown === null;
+  const running = !!task.workingSince && shown === null;
   useEffect(() => {
     if (!running) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [running]);
   if (!task.startedAt) return null;
-  const end = task.endedAt ? Date.parse(task.endedAt) : shown ?? now;
-  const s = Math.max(0, Math.floor((end - Date.parse(task.startedAt)) / 1000));
+  const s = Math.floor(workedMs(task, shown ?? now) / 1000);
   return <span className="shrink-0 tabular-nums">{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</span>;
 }
 

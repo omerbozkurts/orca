@@ -34,6 +34,8 @@ export const PlanPreview = z.object({
   newAgents: z.array(z.object({
     id: z.string(), name: z.string(), icon: z.string(), managerId: z.string(), managerName: z.string(),
     reason: z.string(), model: z.string(),
+    /** Orca bağlantıyı seçtiyse doludur. Boşsa ajan yöneticisinin bağlantısını kullanır. */
+    connectionId: z.string().optional(), connection: z.string().optional(),
   })),
   /** Keşif planından sonra ikinci bir yapım planı gelir. */
   stage: z.enum(['discovery', 'build']).default('build'),
@@ -44,7 +46,8 @@ export type PlanPreview = z.infer<typeof PlanPreview>;
 
 const payloads = {
   'run.created': z.object({ request: z.string(), simulated: z.boolean() }),
-  'run.status_changed': z.object({ from: RunStatus, to: RunStatus }),
+  /** `until`: Orca kapanınca duran işte son çalışılan an. Kapalı geçen süre çalışma sayılmaz. */
+  'run.status_changed': z.object({ from: RunStatus, to: RunStatus, until: z.string().optional() }),
   'task.created': z.object({
     title: z.string(),
     goal: z.string(),

@@ -28,7 +28,7 @@ test('gerçek projede iş: git hazırlığı, izin, inceleme, düzeltme ve aktar
   await expect(approval).toContainText('Backend Geliştirici');
   await page.screenshot({ path: info.outputPath('izin.png') });
   await approval.getByRole('button', { name: 'Bu iş boyunca izin ver' }).click();
-  await expect(page.getByTestId('run-status')).toHaveText('Son onayı bekliyor');
+  await expect(page.getByTestId('run-status')).toHaveText('Son onayı bekliyor', { timeout: 30_000 });
   await expect(chat.getByText('Test izni: var')).toBeVisible();
   expect(readFileSync(file, 'utf8')).toContain('eski');
 

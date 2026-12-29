@@ -75,7 +75,7 @@ export const codexAdapter = (command?: [string, string[]]): AgentAdapter => ({
   web: true,
   async *run(req): AsyncGenerator<AgentEvent> {
     req.signal.throwIfAborted();
-    const env = { ...subscriptionEnv(), ...await safeGitEnv(req.cwd), ...(req.target?.key && { [KEY_ENV]: req.target.key }) };
+    const env = { ...subscriptionEnv(), ORCA_NO_OPEN: '1', ...await safeGitEnv(req.cwd), ...(req.target?.key && { [KEY_ENV]: req.target.key }) };
     const server = new AppServer({ command, config: configOf(req), cwd: req.cwd, env });
     let closing: Promise<void> | undefined;
     const stop = () => { closing ??= server.close(); };

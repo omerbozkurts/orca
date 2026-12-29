@@ -113,6 +113,10 @@ test('ekip düzenlenir, eklenen rol sonraki işte kullanılır, kilitli model ko
     await expect(node('SEO Uzmanı 2')).toContainText('sonnet-5-6Çalışıyor', { timeout: 30_000 });
     await expect(page.getByTestId('run-status')).toHaveText('Son onayı bekliyor', { timeout: 30_000 });
     await shot('son');
+    await node('SEO Uzmanı 2').getByRole('button', { name: 'SEO Uzmanı 2' }).first().click();
+    await page.getByRole('tab', { name: 'Görev' }).click();
+    await expect(page.getByText('## Yaptığı iş')).toBeVisible();
+    await shot('ajan-dosyasi');
     await approval.getByRole('button', { name: 'Aktar', exact: true }).click();
     await expect(page.getByTestId('run-status')).toHaveText('Tamamlandı');
     await node('Orkestratör').getByRole('button').first().click();

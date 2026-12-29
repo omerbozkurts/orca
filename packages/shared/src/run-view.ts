@@ -10,6 +10,9 @@ export interface TaskView extends EventPayload<'task.created'> {
   status: TaskStatus;
   startedAt: string | null;
   endedAt: string | null;
+  /** Biriken çalışma süresi. Süren dilim `workingSince` anında başlar; ajan beklerken veya iş dururken boştur. */
+  workedMs: number;
+  workingSince: string | null;
   plannedStart?: string;
   plannedEnd?: string;
 }
@@ -55,6 +58,24 @@ export const emptyRunView = (): RunView => ({
   handoffs: [], contexts: {}, log: [], lastSeq: 0, lastTs: null,
 });
 
+/** Görev süresini değiştirebilen olaylar. */
+export const CLOCK_EVENTS: readonly OrcaEvent['type'][] = [
+  'run.created', 'run.status_changed', 'task.created', 'task.status_changed', 'agent.busy', 'approval.requested', 'approval.resolved',
+];
+
+/** Yalnızca çalışılan süreyi sayar: iş durunca, ajan alt görev, inceleme veya onay beklerken sayaç durur. */
+function clock(v: RunView, ts: string, until = ts): RunView['tasks'] {
+  const live = !!v.run && v.run.status !== 'paused' && !isRunOver(v.run.status);
+  const working = (t: TaskView) => live && !!t.startedAt && !t.endedAt && !v.approvals.some((a) => a.agentId === t.agentId)
+    && (t.status === 'running' || t.status === 'revision' || (!!v.busy[t.agentId] && agentState(v, t.agentId).task?.id === t.id));
+  const changed = Object.values(v.tasks).filter((t) => working(t) !== !!t.workingSince).map((t): TaskView => (t.workingSince
+    ? { ...t, workedMs: workedMs(t, Date.parse(until)), workingSince: null } : { ...t, workingSince: ts }));
+  return changed.length ? { ...v.tasks, ...Object.fromEntries(changed.map((t) => [t.id, t])) } : v.tasks;
+}
+
+/** Görevde `now` anına kadar çalışılan süre. */
+export const workedMs = (t: TaskView, now: number) => t.workedMs + (t.workingSince ? Math.max(0, now - Date.parse(t.workingSince)) : 0);
+
 export function applyEvent(view: RunView, e: OrcaEvent): RunView {
   if (e.seq <= view.lastSeq) return view;
   const v: RunView = { ...view, lastSeq: e.seq, lastTs: e.ts };
@@ -88,7 +109,7 @@ export function applyEvent(view: RunView, e: OrcaEvent): RunView {
       v.tasks = {
         ...v.tasks,
         [e.taskId!]: {
-          ...e.payload, id: e.taskId!, agentId: e.agentId!, status: 'pending', startedAt: null, endedAt: null,
+          ...e.payload, id: e.taskId!, agentId: e.agentId!, status: 'pending', startedAt: null, endedAt: null, workedMs: 0, workingSince: null,
         },
       };
       break;
@@ -192,6 +213,7 @@ export function applyEvent(view: RunView, e: OrcaEvent): RunView {
       break;
     }
   }
+  if (CLOCK_EVENTS.includes(e.type)) v.tasks = clock(v, e.ts, e.type === 'run.status_changed' ? e.payload.until : undefined);
   return v;
 }
 
@@ -224,7 +246,11 @@ export function agentState(v: RunView, agentId: string): AgentState {
   const task = open.find((t) => t.status !== 'pending' && t.status !== 'failed') ?? open.find((t) => t.status !== 'pending') ?? open[0] ?? mine.at(-1) ?? null;
   const activity = v.activity[agentId] ?? '';
   // Kalite inceleyicisi kendi görevi olmadan çalışır.
-  if (!task) return v.busy[agentId] ? { status: 'working', task, text: activity } : { status: 'idle', task, text: '' };
+  if (!task) {
+    if (v.busy[agentId]) return { status: 'working', task, text: activity };
+    const given = v.handoffs.findLast((h) => h.kind === 'deliver' && h.fromAgentId === agentId);
+    return given ? { status: 'done', task, text: `${given.title}: ${given.summary}` } : { status: 'idle', task, text: '' };
+  }
 
   if (!isTaskOver(task.status) && v.approvals.some((a) => a.agentId === agentId)) return { status: 'approval', task, text: 'Onayın bekleniyor' };
   if (v.busy[agentId]) return { status: 'working', task, text: activity };

@@ -133,6 +133,8 @@ export const tr = {
 
   settings: 'Ayarlar', settingsLoading: 'Ayarlar yükleniyor', saveSettings: 'Kaydet',
   limits: { maxSessions: 'Aynı anda çalışan ajan', maxPerProvider: 'Aynı bağlantıyı kullanan ajan' },
+  autoSwitch: 'Kota dolunca başka modele geç', autoSwitchHint: 'Kotası dolan ajan, bağlı olduğun başka bir araca geçer ve sana haber verilir. Proje kodun o aracın sağlayıcısına da gider. Senin seçtiğin modeller değişmez.',
+  record: 'Ajan dosyası', recordHint: 'Rolü başka bir model devralınca işi buradan öğrenir. Orca bunu kendiliğinden günceller.',
   limitsHint: 'Yüksek sınır işi hızlandırır ama abonelik kotasını daha çabuk doldurur. Süren işe de hemen uygulanır.',
 
   silent: (n: string, minutes: number) => `${n} ${minutes} dakikadır yanıt vermiyor. Beklemeye devam ediliyor.`,
@@ -191,7 +193,7 @@ export const tr = {
   templatesHint: 'Ekibi modelleri, talimatları ve kilitleriyle saklar. Başka bir projede uygulayabilirsin.', templateName: 'Şablon adı', saveTemplate: 'Bu ekibi kaydet', noTemplates: 'Henüz şablon yok.',
   templateSize: (n: number) => `${n} ajan`, apply: 'Uygula', applyConfirm: (n: string) => `Bu projenin ekibi “${n}” ile değişecek.`, yesApply: 'Ekibi değiştir',
   removeTemplate: (n: string) => `${n} şablonunu sil`, sampleTemplate: 'Örnek projenin ekibi sabittir, şablonu kendi projende uygulayabilirsin.',
-  taskTier: (t: string) => `${t}: model seviyesi`, yourChoice: 'sen seçtin', willJoin: (n: string, up: string) => `Ekibe eklenecek: ${n}, ${up} altında.`, after: (n: string) => `(${n} bitince)`,
+  taskTier: (t: string) => `${t}: model seviyesi`, yourChoice: 'sen seçtin', willJoin: (n: string, up: string, model: string) => `Ekibe eklenecek: ${n}, ${up} altında. Model: ${model}.`, after: (n: string) => `(${n} bitince)`,
 
   connect: 'Bağlan', connecting: 'Bağlanıyor', remove: (n: string) => `${n} bağlantısını sil`,
 };

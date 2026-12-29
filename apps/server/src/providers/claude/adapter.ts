@@ -6,7 +6,7 @@ import { subscriptionEnv } from '../../connections/cli.ts';
 import { AppError } from '../../errors.ts';
 import { safeGitEnv } from '../../git/git.ts';
 import { killTree, spawnTree } from '../process.ts';
-import { QuotaError, quotaText } from '../quota.ts';
+import { BudgetError, QuotaError, quotaText } from '../quota.ts';
 import type { AgentAdapter, AgentEvent, SessionRequest } from '../types.ts';
 
 const TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash', 'Skill'];
@@ -47,7 +47,7 @@ async function options(req: SessionRequest, abort: AbortController): Promise<Opt
     settingsDelivery: 'initialize',
     systemPrompt: { type: 'preset', preset: 'claude_code', append: memory ? `${req.systemPrompt}\n\n# CLAUDE.md\n${memory}` : req.systemPrompt },
     // Anahtar yalnızca Claude Code'a ulaşır, çalıştırdığı komutlar göremez.
-    env: { ...subscriptionEnv(), ...await safeGitEnv(req.cwd), ...(req.target?.key && { ANTHROPIC_API_KEY: req.target.key, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' }) },
+    env: { ...subscriptionEnv(), ORCA_NO_OPEN: '1', ...await safeGitEnv(req.cwd), ...(req.target?.key && { ANTHROPIC_API_KEY: req.target.key, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' }) },
     ...(req.budgetUsd !== undefined && { maxBudgetUsd: req.budgetUsd }),
     settings: {
       permissions: { deny: NO_READ },
@@ -137,7 +137,7 @@ export const claudeAdapter: AgentAdapter = {
             outputTokens: u.output_tokens,
             ...(req.target && { costUsd: Math.max(0, spent) }),
           };
-          if (m.subtype === 'error_max_budget_usd') throw new QuotaError('iş bütçesi doldu');
+          if (m.subtype === 'error_max_budget_usd') throw new BudgetError('iş bütçesi doldu');
           if (quota && (m.subtype !== 'success' || m.is_error)) throw new QuotaError(quota);
           if (m.subtype !== 'success') {
             // Adım sınırı yeniden denenmez, aynı işi baştan yaptırmak pahalıdır.

@@ -57,7 +57,7 @@ export function checkEnv(): NodeJS.ProcessEnv {
   const env = Object.fromEntries(Object.entries(subscriptionEnv()).filter(([k]) => !/^(npm_|ORCA_|NODE_ENV$|INIT_CWD$|VITEST)/i.test(k)));
   const key = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
   env[key] = (env[key] ?? '').split(delimiter).filter((p) => !/node_modules[\\/]\.bin[\\/]?$|node-gyp-bin/.test(p)).join(delimiter);
-  return { ...env, CI: '1', NO_COLOR: '1' };
+  return { ...env, CI: '1', NO_COLOR: '1', ORCA_NO_OPEN: '1' };
 }
 
 const SECRETS = /\b(sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|AKIA[A-Z0-9]{16}|xox[abprs]-[\w-]{10,})/g;

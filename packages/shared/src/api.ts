@@ -36,9 +36,14 @@ export interface Workspace {
 export const Settings = z.strictObject({
   maxSessions: z.number().int().min(1).max(20),
   maxPerProvider: z.number().int().min(1).max(20),
+  /** Kotası dolan ajan başka bir hazır bağlantıya geçer. */
+  autoSwitch: z.boolean().default(true),
 });
 export type Settings = z.infer<typeof Settings>;
-export const DEFAULT_SETTINGS: Settings = { maxSessions: 4, maxPerProvider: 3 };
+export const DEFAULT_SETTINGS: Settings = { maxSessions: 4, maxPerProvider: 3, autoSwitch: true };
+
+/** Ajanın görev tanımını ve işlerini anlatan Markdown dosyası. */
+export interface AgentRecord { path: string; content: string }
 
 /** Geçmiş listesindeki bir iş. */
 export interface RunSummary {

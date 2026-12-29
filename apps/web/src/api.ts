@@ -1,5 +1,5 @@
 import type {
-  AgentModel, ApprovalDecision, Connection, ConnectionTest, ContextPatch, CreateAgentBody, CreateConnectionInput, CreateDepartmentBody, CreateRoleBody,
+  AgentModel, AgentRecord, ApprovalDecision, Connection, ConnectionTest, ContextPatch, CreateAgentBody, CreateConnectionInput, CreateDepartmentBody, CreateRoleBody,
   DirectoryListing, FileContent, FileEntry, LoginStatus, ModelOption, RunHistory, RunSummary, Settings, Checks, GitState, Project, ProjectChecks, Role, RunDiff, Template, Tier, UpdateAgentBody, UpdateConnectionBody, UpdateProjectBody,
   UpdateDepartmentBody, UpdateRoleBody, Workspace,
 } from '@orca/shared';
@@ -86,6 +86,7 @@ export const api = {
   approve: (id: string, decision: ApprovalDecision, tiers?: Record<string, Tier>) => request('POST', `/approvals/${e(id)}`, { decision, ...(tiers && { tiers }) }),
   patchContext: (agentId: string, patch: ContextPatch) => request('PATCH', `/agents/${e(agentId)}/context`, patch),
   compact: (agentId: string) => request('POST', `/agents/${e(agentId)}/context/compact`),
+  record: (agentId: string) => request<AgentRecord>('GET', `/agents/${e(agentId)}/record`),
   clear: (agentId: string) => request('POST', `/agents/${e(agentId)}/context/clear`),
   clearFinished: (projectId: string) => request('POST', `/projects/${e(projectId)}/context/clear-finished`),
 };

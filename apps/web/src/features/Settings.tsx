@@ -28,6 +28,10 @@ function Form({ data, onClose }: { data: Settings; onClose: () => void }) {
           <input type="number" required min={1} max={20} className="field w-20 text-right" value={value[key] || ''} onChange={(e) => setValue({ ...value, [key]: Number(e.target.value) })} />
         </label>
       ))}
+      <label className="flex items-start gap-2">
+        <input type="checkbox" className="mt-1" checked={value.autoSwitch} onChange={(e) => setValue({ ...value, autoSwitch: e.target.checked })} />
+        <span>{tr.autoSwitch}<span className="mt-0.5 block text-xs text-soft">{tr.autoSwitchHint}</span></span>
+      </label>
       {failure && <p role="alert" className="text-danger">{failure}</p>}
       <div className="flex justify-end"><button className="btn-main">{tr.saveSettings}</button></div>
     </form>

@@ -57,6 +57,19 @@ export const roles: readonly Role[] = [
   role('docs', 'icerik', 'İçerik ve SEO Uzmanı', 'text', 'fast'),
 ];
 
+/** Ajan dosyasındaki görev tanımları. Burada olmayan rolde türünün genel tanımı yazılır. */
+export const DUTIES: Record<string, string> = {
+  'yazilim-y': 'Yazılım işini uzmanlara böler, teslimleri inceler ve birleştirir.',
+  mimar: 'Mimariyi ve teknolojileri seçer, kararları docs/mimari.md dosyasına yazar.',
+  arastirmaci: 'Benzer çözümleri ve teknolojileri araştırır, bulguları docs/arastirma.md dosyasına yazar.',
+  backend: 'Sunucu tarafını, veri işlemlerini ve API uçlarını yazar.',
+  frontend: 'Kullanıcının gördüğü ekranları ve etkileşimleri yazar.',
+  uiux: 'Ekran akışlarını ve arayüz tasarımını hazırlar.',
+  test: 'Testleri yazar ve işin beklendiği gibi çalıştığını denetler.',
+  inceleyici: 'Kodu okur, hataları ve riskleri bildirir.',
+  guvenlik: 'Güvenlik açıklarını arar ve bildirir.',
+};
+
 /** Keşif rolleri web'de araştırma yapabilir. Diğer ajanlar web'e çıkamaz. */
 export const DISCOVERY_ROLES: readonly (string | null)[] = ['arastirmaci', 'mimar'];
 
