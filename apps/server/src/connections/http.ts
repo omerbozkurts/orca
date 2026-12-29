@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import type { ApiFormat, ConnectionProvider, ModelOption } from '@orca/shared';
+import type { ApiFormat, ConnectionProvider, ModelOption, SubscriptionProvider } from '@orca/shared';
 import { AppError } from '../errors.ts';
 
-export type ApiProvider = Exclude<ConnectionProvider, 'claude-code' | 'codex'>;
+export type ApiProvider = Exclude<ConnectionProvider, SubscriptionProvider>;
 export interface ApiTarget {
   provider: ApiProvider;
   baseUrl: string | null;

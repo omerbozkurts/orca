@@ -3,7 +3,7 @@
 ## Başlangıç
 
 1. Proje klasöründe `npm install`, sonra `npm run dev` çalıştır ve http://127.0.0.1:5173 adresini aç.
-2. Sağ üstteki **Bağlantılar**'dan bir model kaynağı bağla. Claude Code ve Codex, bilgisayarındaki kendi oturumunu kullanır. API anahtarı gereken servisleri "Yeni bağlantı" ile eklersin. Anahtar Windows Kimlik Bilgisi Yöneticisi'nde saklanır.
+2. Sağ üstteki **Bağlantılar**'dan bir model kaynağı bağla. ChatGPT hesabın varsa Codex satırındaki **Oturum aç** yeterli: giriş sayfası tarayıcıda açılır, bitince Orca kendiliğinden bağlanır (Codex kurulu olmalı). GitHub Copilot aboneliğin varsa GitHub Copilot satırındaki **Oturum aç** ile GitHub hesabını kullanırsın, ek kurulum gerekmez. Bilgisayarda zaten bir GitHub girişi (`gh`) varsa Copilot onu kendiliğinden bulur. OpenRouter için "Yeni bağlantı"da OpenRouter'ı seçip **Oturum aç** de, anahtar kendiliğinden eklenir ve kullanım OpenRouter bakiyenden düşer. Claude Code, kendi uygulamasında açtığın oturumu kullanır. API anahtarı gereken servisleri "Yeni bağlantı" ile eklersin. Anahtar Windows Kimlik Bilgisi Yöneticisi'nde saklanır.
 3. **+** ile projenin klasörünü aç. Klasör kopyalanmaz, olduğu yerde açılır.
 4. Projede git yoksa sohbetin altındaki **Git'i hazırla ve ilk commit'i at** düğmesine bas.
 

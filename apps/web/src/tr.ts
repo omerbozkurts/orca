@@ -1,4 +1,4 @@
-import type { AgentStatus, ApiFormat, CheckResult, ContextItem, HandoffKind, Permission, QualityReport, Method, RoleArea, RoleIcon, RunStatus, Severity, TaskStatus, Tier } from '@orca/shared';
+import type { AgentStatus, ApiFormat, CheckResult, ConnectionProvider, ContextItem, HandoffKind, Permission, QualityReport, Method, RoleArea, RoleIcon, RunStatus, Severity, TaskStatus, Tier } from '@orca/shared';
 
 /** Arayüz metinleri tek yerde durur, çeviri bu dosyanın eşleniğiyle yapılır. */
 export const tr = {
@@ -149,7 +149,14 @@ export const tr = {
   tool: 'Araç', pickModel: 'Model seç', loadingModels: 'Modeller alınıyor', typeModel: 'Model adını yaz', manual: 'Elle yaz…',
   save: 'Kaydet', details: 'Görev, etkinlik ve bağlam', managers: 'Bağlı olduğu yöneticiler', applyDown: (n: number) => `Altındaki ${n} ajana da uygula`,
   modelNote: 'Proje kodun, seçtiğin modelin sağlayıcısına gönderilir. Ajanlar dosya düzenlemek için araç çağırabilen bir modele ihtiyaç duyar.',
-  connections: 'Bağlantılar', connectionsHint: 'Claude Code ve Codex, bu bilgisayardaki kendi oturumunu kullanır.',
+  connections: 'Bağlantılar', connectionsHint: 'Hesabınla oturum aç veya API anahtarı ekle.',
+  signIn: 'Oturum aç', signInHint: {
+    codex: 'ChatGPT hesabınla giriş yapman yeterli. Giriş sayfası tarayıcıda açılır, Orca parolanı görmez.',
+    copilot: 'Copilot kullanan GitHub hesabınla giriş yap. Giriş sayfası tarayıcıda açılır, Orca parolanı görmez.',
+  } as Partial<Record<ConnectionProvider, string>>,
+  signInOpenRouter: 'OpenRouter hesabınla giriş yap, bağlantı kendiliğinden eklensin. Kullanım OpenRouter bakiyenden düşer.', signInOrKey: 'Anahtarın varsa aşağıya da yazabilirsin.',
+  signInOpening: 'Giriş sayfası açılıyor',
+  signInWaiting: 'Girişi açılan sayfada tamamla. Bitince burası kendiliğinden güncellenir.', signInPage: 'Sayfa açılmadıysa buradan aç', signInCancel: 'Vazgeç',
   connected: (n: number) => (n ? `Bağlı, ${n} model` : 'Bağlı, model adı elle yazılır'), checking: 'Kontrol ediliyor', recheck: 'Yeniden kontrol et',
   addConnection: 'Yeni bağlantı', provider: 'Sağlayıcı', name: 'Ad', address: 'Adres', apiKey: 'API anahtarı', optional: 'gerekmiyorsa boş bırak',
   keyNote: 'Anahtar Windows Kimlik Bilgisi Yöneticisi’nde saklanır. Proje kodun, bu bağlantıyı kullanan ajanlar çalıştığında seçtiğin sağlayıcıya gönderilir.',

@@ -26,7 +26,7 @@ export async function listClaudeModels(): Promise<ModelOption[]> {
   });
   try {
     const account = await session.accountInfo();
-    if (!account.email && !account.subscriptionType) throw new AppError(409, 'Claude Code oturumu açık değil. Terminalde "claude auth login" çalıştır.');
+    if (!account.email && !account.subscriptionType) throw new AppError(409, 'Claude Code oturumu açık değil. Claude Code uygulamasını açıp hesabına gir, sonra burada yeniden kontrol et. İstersen Anthropic API anahtarı da ekleyebilirsin.');
     // "default" ve takma adlar yerine gerçek model kimliği saklanır.
     const models = (await session.supportedModels()).filter((m) => m.value !== 'default')
       .map((m) => ({ id: m.resolvedModel ?? m.value, name: m.displayName, note: m.description }));
@@ -41,12 +41,18 @@ export async function listClaudeModels(): Promise<ModelOption[]> {
   }
 }
 
-export async function listCodexModels(): Promise<ModelOption[]> {
-  const server = new AppServer({ cwd: tmpdir(), env: subscriptionEnv() });
+/** Oturum yoksa ya da kullanım ücretliyse hata verir. Anahtarla girilmiş hesabı "oturum" bağlantısı gizlememeli. */
+export async function requireChatGpt(server: AppServer) {
+  const { account } = await server.call<{ account: { type: string } | null }>('account/read', {});
+  if (!account) throw new AppError(409, "Codex oturumu açık değil. Bağlantılar'dan oturum aç.", 'login');
+  if (account.type !== 'chatgpt') throw new AppError(409, "Codex, ChatGPT hesabı yerine API anahtarıyla açılmış. Bağlantılar'dan ChatGPT hesabınla oturum aç veya OpenAI API bağlantısı ekle.", 'login');
+}
+
+export async function listCodexModels(command?: [string, string[]]): Promise<ModelOption[]> {
+  const server = new AppServer({ command, cwd: tmpdir(), env: subscriptionEnv() });
   try {
     await server.initialize();
-    const { account } = await server.call<{ account: unknown }>('account/read', {});
-    if (!account) throw new AppError(409, 'Codex oturumu açık değil. Terminalde "codex login" çalıştır.');
+    await requireChatGpt(server);
     const models: ModelOption[] = [];
     let cursor: string | null = null;
     do {

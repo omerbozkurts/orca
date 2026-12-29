@@ -1,6 +1,6 @@
 import type {
   AgentModel, ApprovalDecision, Connection, ConnectionTest, ContextPatch, CreateAgentBody, CreateConnectionInput, CreateDepartmentBody, CreateRoleBody,
-  DirectoryListing, FileContent, FileEntry, ModelOption, RunHistory, RunSummary, Settings, Checks, GitState, Project, ProjectChecks, Role, RunDiff, Template, Tier, UpdateAgentBody, UpdateConnectionBody, UpdateProjectBody,
+  DirectoryListing, FileContent, FileEntry, LoginStatus, ModelOption, RunHistory, RunSummary, Settings, Checks, GitState, Project, ProjectChecks, Role, RunDiff, Template, Tier, UpdateAgentBody, UpdateConnectionBody, UpdateProjectBody,
   UpdateDepartmentBody, UpdateRoleBody, Workspace,
 } from '@orca/shared';
 
@@ -8,6 +8,15 @@ export const openSession = async () => {
   const res = await fetch('/api/session', { method: 'POST' });
   if (!res.ok) throw new Error('Oturum açılamadı');
 };
+
+/** `code`, hatanın yanında gösterilecek düğmeyi belirler. */
+export class ApiError extends Error {
+  readonly code: string | undefined;
+  constructor(message: string, code?: string) {
+    super(message);
+    this.code = code;
+  }
+}
 
 async function request<T>(method: string, path: string, body?: unknown, retry = true): Promise<T> {
   const res = await fetch(`/api${path}`, {
@@ -20,7 +29,10 @@ async function request<T>(method: string, path: string, body?: unknown, retry = 
     return request(method, path, body, false);
   }
   const data: unknown = res.status === 204 ? undefined : await res.json().catch(() => undefined);
-  if (!res.ok) throw new Error((data as { error?: string } | undefined)?.error ?? 'İstek tamamlanamadı');
+  if (!res.ok) {
+    const failure = data as { error?: string; code?: string } | undefined;
+    throw new ApiError(failure?.error ?? 'İstek tamamlanamadı', failure?.code);
+  }
   return data as T;
 }
 
@@ -37,6 +49,9 @@ export const api = {
   addConnection: (body: CreateConnectionInput) => request<Connection>('POST', '/connections', body),
   updateConnection: (id: string, body: UpdateConnectionBody) => request('PATCH', `/connections/${e(id)}`, body),
   removeConnection: (id: string) => request('DELETE', `/connections/${e(id)}`),
+  login: (id: string) => request<LoginStatus>('GET', `/connections/${e(id)}/login`),
+  startLogin: (id: string) => request<LoginStatus>('POST', `/connections/${e(id)}/login`),
+  cancelLogin: (id: string) => request('DELETE', `/connections/${e(id)}/login`),
   testModel: (id: string, model: string) => request<ConnectionTest>('POST', `/connections/${e(id)}/test`, { model }),
   git: (id: string) => request<GitState>('GET', `/projects/${e(id)}/git`),
   initGit: (id: string) => request('POST', `/projects/${e(id)}/git`),

@@ -1,12 +1,12 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { isSubscription, tierModels, type ApiFormat, type Connection, type CreateConnectionInput, type ModelOption, type Tier } from '@orca/shared';
-import { api } from '../api.ts';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { isSubscription, OPENROUTER_LOGIN, tierModels, type ApiFormat, type Connection, type CreateConnectionInput, type ModelOption, type Tier } from '@orca/shared';
+import { api, ApiError } from '../api.ts';
 import { Icon } from '../icons.tsx';
 import { tr } from '../tr.ts';
 import { useConnections, useModels } from './Models.tsx';
 
-interface Preset { label: string; provider: CreateConnectionInput['provider']; baseUrl?: string; custom?: boolean; keyless?: boolean }
+interface Preset { label: string; provider: CreateConnectionInput['provider']; baseUrl?: string; custom?: boolean; keyless?: boolean; login?: string }
 const service = (label: string, baseUrl: string): Preset => ({ label, provider: 'compatible', baseUrl });
 const groups: [string, Preset[]][] = [
   [tr.presetServices, [
@@ -14,7 +14,7 @@ const groups: [string, Preset[]][] = [
     { label: 'Anthropic API', provider: 'anthropic' },
     { label: 'OpenAI API', provider: 'openai' },
     { label: 'Gemini API', provider: 'gemini' },
-    service('OpenRouter', 'https://openrouter.ai/api/v1'),
+    { ...service('OpenRouter', 'https://openrouter.ai/api/v1'), login: OPENROUTER_LOGIN },
     service('Groq', 'https://api.groq.com/openai/v1'),
     service('DeepSeek', 'https://api.deepseek.com/v1'),
     service('Mistral', 'https://api.mistral.ai/v1'),
@@ -118,6 +118,53 @@ function Mapping({ connection: c, models, onDone }: { connection: Connection; mo
   );
 }
 
+/** Giriş sağlayıcının kendi sayfasında yapılır. Pencere kapatılıp açılsa da süren giriş kaldığı yerden görünür. */
+function SignIn({ id, label, hint, onDone }: { id: string; label: string; hint: string; onDone: () => void }) {
+  const client = useQueryClient();
+  const queryKey = ['login', id];
+  const { data } = useQuery({ queryKey, queryFn: () => api.login(id), refetchInterval: (q) => (q.state.data?.state === 'waiting' ? 1500 : false) });
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const waiting = data?.state === 'waiting';
+  const waited = useRef(false);
+  useEffect(() => {
+    if (waited.current && data?.state === 'done') onDone();
+    waited.current = waiting;
+  }, [data?.state, waiting, onDone]);
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await action();
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error));
+    }
+    setBusy(false);
+  };
+  const start = () => run(async () => {
+    const status = await api.startLogin(id);
+    client.setQueryData(queryKey, status);
+    window.open(status.url, '_blank', 'noopener');
+  });
+  const cancel = () => run(async () => {
+    await api.cancelLogin(id);
+    await client.invalidateQueries({ queryKey });
+  });
+  const problem = failure ?? data?.error;
+  return (
+    <div className="mt-2 space-y-2 rounded-md bg-frame p-3">
+      <p role="status">{busy && !waiting ? tr.signInOpening : waiting ? tr.signInWaiting : hint}</p>
+      {problem && !busy && <p role="alert" className="text-danger">{problem}</p>}
+      {waiting
+        ? <div className="flex items-center gap-3">
+          <a href={data.url} target="_blank" rel="noopener noreferrer" className="underline">{tr.signInPage}</a>
+          <button type="button" className="btn" disabled={busy} onClick={() => void cancel()}>{tr.signInCancel}</button>
+        </div>
+        : <button type="button" className="btn btn-main" aria-label={`${label}: ${tr.signIn}`} disabled={busy} onClick={() => void start()}>{tr.signIn}</button>}
+    </div>
+  );
+}
+
 function Row({ connection: c }: { connection: Connection }) {
   const client = useQueryClient();
   const { data, error, isFetching, refetch } = useModels(c.id);
@@ -130,9 +177,11 @@ function Row({ connection: c }: { connection: Connection }) {
       setFailure(e instanceof Error ? e.message : String(e));
     }
   };
+  const recheck = useCallback(() => void refetch(), [refetch]);
   const [testing, setTesting] = useState(false);
   const [mapping, setMapping] = useState(false);
   const problem = failure ?? error?.message;
+  const hint = tr.signInHint[c.provider];
   return (
     <li className="py-2">
       <div className="flex items-center gap-2">
@@ -148,6 +197,7 @@ function Row({ connection: c }: { connection: Connection }) {
       <button type="button" aria-label={`${c.label}: ${tr.recheck}`} title={tr.recheck} disabled={isFetching} onClick={() => { setFailure(null); void refetch(); }} className="p-1.5 text-soft hover:text-ink"><Icon name="refresh" /></button>
       {!c.builtin && <button type="button" aria-label={tr.remove(c.label)} title={tr.remove(c.label)} onClick={() => void remove()} className="p-1.5 text-soft hover:text-danger"><Icon name="close" /></button>}
       </div>
+      {hint && error instanceof ApiError && error.code === 'login' && <SignIn id={c.id} label={c.label} hint={hint} onDone={recheck} />}
       {testing && data && <ModelTest connection={c} models={data} />}
       {mapping && data && <Mapping connection={c} models={data} onDone={() => setMapping(false)} />}
     </li>
@@ -197,6 +247,8 @@ function AddForm() {
     setBusy(false);
   };
 
+  const signedIn = useCallback(() => void client.invalidateQueries({ queryKey: ['connections'] }), [client]);
+
   return (
     <form onSubmit={(e) => void submit(e)} className="space-y-3 border-t border-line pt-4">
       <h3 className="font-semibold">{tr.addConnection}</h3>
@@ -210,6 +262,12 @@ function AddForm() {
         </label>
         <label className="grid gap-1">{tr.name}<input className="field" required maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} /></label>
       </div>
+      {preset.login && (
+        <>
+          <SignIn id={preset.login} label={preset.label} hint={tr.signInOpenRouter} onDone={signedIn} />
+          <p className="text-soft">{tr.signInOrKey}</p>
+        </>
+      )}
       {preset.custom && (
         <label className="grid gap-1">{tr.apiFormat}
           <select className="field" value={format} onChange={(e) => setFormat(e.target.value as ApiFormat)}>

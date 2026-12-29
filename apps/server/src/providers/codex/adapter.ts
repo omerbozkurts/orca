@@ -1,12 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { subscriptionEnv } from '../../connections/cli.ts';
+import { requireChatGpt, subscriptionEnv } from '../../connections/cli.ts';
 import { AppError } from '../../errors.ts';
 import { QuotaError, quotaText } from '../quota.ts';
 import type { AgentAdapter, AgentEvent, SessionRequest } from '../types.ts';
 import { AppServer } from './app-server.ts';
 import { unwrapCommand } from './command.ts';
-import { dropNulls, strictSchema } from './schema.ts';
+import { commentary, dropNulls, strictSchema } from './schema.ts';
 
 const KEY_ENV = 'ORCA_OPENAI_KEY';
 const OPENAI_URL = 'https://api.openai.com/v1';
@@ -41,17 +41,6 @@ const changesOf = (item: Item) => (item.changes ?? []).flatMap((c) => {
 });
 const toolsOf = (item: Item): { name: string; input: Record<string, unknown> }[] =>
   item.type === 'commandExecution' ? [{ name: 'Bash', input: { command: unwrapCommand(item.command ?? '') } }] : item.type === 'fileChange' ? changesOf(item) : [];
-
-/** Şemalı turda model ara mesajlarını da JSON yazar: yalnızca özeti gösterilir. */
-function commentary(text: string): string | null {
-  if (!text.trimStart().startsWith('{')) return text;
-  try {
-    const { summary } = JSON.parse(text) as { summary?: unknown };
-    return typeof summary === 'string' && summary.trim() ? summary : null;
-  } catch {
-    return null;
-  }
-}
 
 async function toError(server: AppServer, error: TurnError | null): Promise<AppError> {
   const info = typeof error?.codexErrorInfo === 'string' ? error.codexErrorInfo : '';
@@ -92,12 +81,7 @@ export const codexAdapter = (command?: [string, string[]]): AgentAdapter => ({
     req.signal.addEventListener('abort', stop, { once: true });
     try {
       await server.initialize();
-      if (!req.target) {
-        const { account } = await server.call<{ account: { type: string } | null }>('account/read', {});
-        if (!account) throw new AppError(409, 'Codex oturumu açık değil. Terminalde "codex login" çalıştır');
-        // Kullanıcı Codex'e anahtarla girdiyse kullanım ücretlidir, "oturum" bağlantısı bunu gizlememeli.
-        if (account.type !== 'chatgpt') throw new AppError(409, 'Codex, ChatGPT hesabı yerine API anahtarıyla açılmış. "codex login" ile hesabına gir veya OpenAI API bağlantısı ekle');
-      }
+      if (!req.target) await requireChatGpt(server);
       const { config } = await server.call<{ config: { mcp_servers?: Record<string, unknown> } }>('config/read', { includeLayers: false, cwd: req.cwd });
       const mcp = Object.fromEntries(Object.keys(config.mcp_servers ?? {}).map((name) => [name, { enabled: false }]));
       const off = req.context.items.some((i) => i.kind === 'memory' && i.name === 'AGENTS.md' && !i.enabled);

@@ -1,9 +1,12 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { join } from 'node:path';
 import { buildApp } from '../apps/server/src/api/app.ts';
 import { loadConfig } from '../apps/server/src/config.ts';
 import { seedTeam } from '../apps/server/src/org/demo.ts';
+import { fakeCopilot, fakeOpenRouter } from '../apps/server/test/sahte-giris.ts';
 import { memorySecrets } from '../apps/server/src/connections/secrets.ts';
 import type { AgentAdapter, AgentEvent, SessionRequest } from '../apps/server/src/providers/types.ts';
 
@@ -103,5 +106,9 @@ const adapter: AgentAdapter = {
 };
 
 const config = loadConfig();
-const app = await buildApp({ ...config, ...(!process.env.ORCA_TEST_EMPTY && { seed: seedTeam }), secrets: memorySecrets(), ports: [config.port], adapters: { 'claude-code': adapter }, ...(process.env.ORCA_TEST_SILENCE && { silenceMs: Number(process.env.ORCA_TEST_SILENCE) }) });
+// Codex oturumu kapalı başlar, sahte giriş dosyayı oluşturunca açılır.
+const scratch = mkdtempSync(join(tmpdir(), 'orca-codex-'));
+Object.assign(process.env, { SAHTE_CODEX: 'giris', SAHTE_CODEX_GUNLUK: join(scratch, 'gunluk'), SAHTE_CODEX_HESAP: join(scratch, 'hesap') });
+const codex: [string, string[]] = [process.execPath, [fileURLToPath(new URL('../apps/server/test/sahte-codex.mjs', import.meta.url))]];
+const app = await buildApp({ ...config, tools: { codex, copilot: fakeCopilot(1500).runtime, openRouter: await fakeOpenRouter() }, ...(!process.env.ORCA_TEST_EMPTY && { seed: seedTeam }), secrets: memorySecrets(), ports: [config.port], adapters: { 'claude-code': adapter }, ...(process.env.ORCA_TEST_SILENCE && { silenceMs: Number(process.env.ORCA_TEST_SILENCE) }) });
 await app.listen({ host: '127.0.0.1', port: config.port });

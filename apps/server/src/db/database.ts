@@ -116,6 +116,8 @@ const migrations = [
   ALTER TABLE projects ADD COLUMN method TEXT NOT NULL DEFAULT 'free';
   ALTER TABLE projects ADD COLUMN wip_limit INTEGER NOT NULL DEFAULT 3;
   `,
+  // 11: GitHub Copilot oturumu
+  `INSERT INTO connections (id, provider, label, builtin) VALUES ('copilot', 'copilot', 'GitHub Copilot', 1);`,
 ];
 
 export function openDatabase(path: string): DatabaseSync {

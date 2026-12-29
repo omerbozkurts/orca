@@ -6,7 +6,7 @@ export type Verdict = { action: 'allow' } | { action: 'deny'; reason: string } |
 const allow: Verdict = { action: 'allow' };
 const deny = (reason: string): Verdict => ({ action: 'deny', reason });
 
-const SECRET = /(^|[\\/\s"'=:])(\.env(?!\.example)(\.[\w.-]+)?|\.npmrc|\.netrc|\.git-credentials|id_(rsa|ed25519|ecdsa)|credentials(\.json)?|[\w.-]+\.(pem|key|pfx))($|[\s"';|&)])|[\\/]\.(ssh|aws|azure|gnupg|codex)([\\/]|$)/i;
+const SECRET = /(^|[\\/\s"'=:])(\.env(?!\.example)(\.[\w.-]+)?|\.npmrc|\.netrc|\.git-credentials|id_(rsa|ed25519|ecdsa)|credentials(\.json)?|[\w.-]+\.(pem|key|pfx))($|[\s"';|&)])|[\\/]\.(ssh|aws|azure|gnupg|codex|copilot)([\\/]|$)/i;
 export const isSecretPath = (path: string) => SECRET.test(path);
 const PATH_KEYS: Record<string, string> = {
   Read: 'file_path', Edit: 'file_path', Write: 'file_path', NotebookEdit: 'notebook_path', Glob: 'path', Grep: 'path',

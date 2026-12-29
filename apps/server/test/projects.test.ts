@@ -158,7 +158,7 @@ describe('bağlantılar ve modeller', () => {
     expect((await add({ baseUrl: 'http://127.0.0.1:1/v1' })).status).toBe(502);
     expect((await add({ baseUrl: undefined })).status).toBe(400);
     expect((await call('POST', '/connections', { provider: 'openai', label: 'x' })).status).toBe(400);
-    expect(app.orca.repo.connections()).toHaveLength(2);
+    expect(app.orca.repo.connections()).toHaveLength(3);
     expect((await add({ baseUrl: `${baseUrl}/listesiz` })).status).toBe(201);
   });
 

@@ -1,6 +1,7 @@
 import { suites } from './e2e/yapi.ts';
 
 export default suites([
+  { name: 'oturum', port: 4390, speed: 40, server: 'e2e/sahte-ajan.ts' },
   { name: 'akis', port: 4391, speed: 3.5 },
   { name: 'kontrol', port: 4392, speed: 4 },
   { name: 'baglam', port: 4393, speed: 40 },

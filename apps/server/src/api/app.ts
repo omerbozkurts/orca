@@ -12,7 +12,7 @@ import {
   UpdateConnectionBody, type FileChange, type OrcaEvent, type RunHistory, type ServerMessage, type Workspace,
 } from '@orca/shared';
 import type { SecretStore } from '../connections/secrets.ts';
-import { ConnectionService } from '../connections/service.ts';
+import { ConnectionService, type LoginTools } from '../connections/service.ts';
 import { openDatabase } from '../db/database.ts';
 import { Repository } from '../db/repository.ts';
 import { AgentRunService, type AgentRunOptions } from '../engine/agent-run-service.ts';
@@ -29,6 +29,8 @@ import { newPageScenario, SCENARIO_VERSION } from '../providers/fake/new-page.ts
 import { apiAdapter } from '../providers/api/adapter.ts';
 import { claudeAdapter } from '../providers/claude/adapter.ts';
 import { codexAdapter } from '../providers/codex/adapter.ts';
+import { copilotAdapter } from '../providers/copilot/adapter.ts';
+import { copilotRuntime } from '../providers/copilot/client.ts';
 import { gitInit, gitState } from '../git/git.ts';
 import { installGuard } from '../security/guard.ts';
 
@@ -38,6 +40,8 @@ declare module 'fastify' {
 }
 
 export interface AppOptions { dbPath: string; samplePath: string; secrets: SecretStore; ports: number[]; fakeSpeed: number; logger?: boolean; worktrees: string; adapters?: AgentRunOptions['adapters']; retryDelays?: number[]; checkTimeout?: number; silenceMs?: number;
+  /** Testteki sahte giriş araçları. */
+  tools?: Partial<LoginTools>;
   /** Yeni projenin başlangıç ekibi. Varsayılan yalnızca orkestratördür, testler hazır ekip verebilir. */
   seed?: (repo: Repository, projectId: string) => void }
 
@@ -56,11 +60,12 @@ export async function buildApp(options: AppOptions) {
     scenario: newPageScenario, scenarioVersion: SCENARIO_VERSION, speed: options.fakeSpeed, agentId, writeFile: writeSampleFile,
     onError: (error) => app.log.error(error),
   });
-  const connections = new ConnectionService(repo, options.secrets);
-  const codex = codexAdapter();
+  const copilot = options.tools?.copilot ?? copilotRuntime(join(dirname(options.worktrees), 'copilot'));
+  const connections = new ConnectionService(repo, options.secrets, { ...options.tools, copilot });
+  const codex = codexAdapter(options.tools?.codex);
   const api = apiAdapter({ directory: join(dirname(options.worktrees), 'sohbetler') });
   const agentRuns = new AgentRunService(repo, bus, contexts, {
-    adapters: options.adapters ?? { 'claude-code': claudeAdapter, anthropic: claudeAdapter, codex, openai: codex, gemini: api, compatible: api },
+    adapters: options.adapters ?? { 'claude-code': claudeAdapter, anthropic: claudeAdapter, codex, openai: codex, copilot: copilotAdapter(copilot), gemini: api, compatible: api },
     worktrees: options.worktrees, targetOf: (c) => connections.target(c),
     onError: (error) => app.log.error(error), ...(options.retryDelays && { retryDelays: options.retryDelays }),
     ...(options.checkTimeout && { checkTimeout: options.checkTimeout }), ...(options.silenceMs && { silenceMs: options.silenceMs }),
@@ -73,7 +78,7 @@ export async function buildApp(options: AppOptions) {
   agentRuns.recover();
 
   app.setErrorHandler((error, _req, reply) => {
-    if (error instanceof AppError) return reply.code(error.status).send({ error: error.message });
+    if (error instanceof AppError) return reply.code(error.status).send({ error: error.message, ...(error.code && { code: error.code }) });
     if (error instanceof z.ZodError) return reply.code(400).send({ error: z.prettifyError(error) });
     const status = (error as { statusCode?: number }).statusCode ?? 500;
     if (status >= 500) app.log.error(error);
@@ -155,6 +160,12 @@ export async function buildApp(options: AppOptions) {
     return reply.code(204).send();
   });
   app.get('/api/connections/:id/models', (req) => connections.models(id(req.params)));
+  app.get('/api/connections/:id/login', (req) => connections.login(id(req.params)).status());
+  app.post('/api/connections/:id/login', (req) => connections.login(id(req.params)).start());
+  app.delete('/api/connections/:id/login', async (req, reply) => {
+    await connections.login(id(req.params)).cancel();
+    return reply.code(204).send();
+  });
   app.post('/api/connections/:id/test', (req) => connections.test(id(req.params), TestConnectionBody.parse(req.body).model));
   app.put('/api/agents/:id/model', (req, reply) => {
     org.setModel(id(req.params), AgentModel.parse(req.body));
@@ -274,7 +285,7 @@ export async function buildApp(options: AppOptions) {
 
   if (existsSync(webDist)) await app.register(fastifyStatic, { root: webDist });
 
-  app.addHook('preClose', async () => { runs.stop(); watchers.closeAll(); await agentRuns.stop(); });
+  app.addHook('preClose', async () => { runs.stop(); watchers.closeAll(); await connections.stop(); await agentRuns.stop(); });
   app.addHook('onClose', () => { db.close(); });
   return app;
 }

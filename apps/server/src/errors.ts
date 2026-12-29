@@ -1,9 +1,12 @@
 /** Kullanıcıya gösterilebilir, HTTP durumuna çevrilen hata. */
 export class AppError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  /** Arayüzün hataya uygun düğmeyi göstermesi içindir. */
+  readonly code: 'login' | undefined;
+  constructor(status: number, message: string, code?: 'login') {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 export const notFound = (what: string) => new AppError(404, `${what} bulunamadı`);

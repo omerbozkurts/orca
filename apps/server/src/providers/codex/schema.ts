@@ -31,3 +31,14 @@ export function dropNulls(value: unknown): unknown {
   if (!isObject(value)) return value;
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null).map(([k, v]) => [k, dropNulls(v)]));
 }
+
+/** Şemalı turda model ara mesajlarını da JSON yazar: yalnızca özeti gösterilir. */
+export function commentary(text: string): string | null {
+  if (!text.trimStart().startsWith('{')) return text;
+  try {
+    const { summary } = JSON.parse(text) as { summary?: unknown };
+    return typeof summary === 'string' && summary.trim() ? summary : null;
+  } catch {
+    return null;
+  }
+}

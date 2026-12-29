@@ -8,7 +8,7 @@ Uzmanlara kıdem verebilirsin: senior güçlü, mid dengeli, junior hızlı mode
 
 Ekibi şemadan düzenlersin: ajan, yönetici, departman ve kendi rolünü ekle, ajanı sürükleyip başka yöneticiye bağla, ekibi şablon olarak kaydedip başka projede kullan. Değiştirdiğin alan kilitlenir, orkestratör onu değiştiremez. Orkestratör, görevlerin modelini zorluğuna göre seçer. Seçimini plan kartında görür ve değiştirebilirsin.
 
-"Bağlantılar" ekranından Claude Code ve Codex oturumunu, Anthropic, OpenAI ve Gemini API'lerini, OpenAI uyumlu servisleri ve yerel modelleri kullanırsın. Codex ve OpenAI için Codex CLI kurulu olmalıdır. Aynı ekrandaki "Seviyeler", zorluk seviyelerine model ve modellere fiyat verir. İş başına bütçe, orkestratörün ayarlarındadır. Tahminidir ve yalnızca API anahtarıyla yapılan harcamayı sayar.
+"Bağlantılar" ekranından Claude Code, Codex ve GitHub Copilot oturumunu, Anthropic, OpenAI ve Gemini API'lerini, OpenAI uyumlu servisleri ve yerel modelleri kullanırsın. Codex, GitHub Copilot ve OpenRouter'da Orca içinden oturum açılır. Codex ve OpenAI için Codex CLI kurulu olmalıdır. Aynı ekrandaki "Seviyeler", zorluk seviyelerine model ve modellere fiyat verir. İş başına bütçe, orkestratörün ayarlarındadır. Tahminidir ve yalnızca API anahtarıyla yapılan harcamayı sayar.
 
 "İş akışı" ekranı her görevin ajanını, rolünü, durumunu ve planlanan zamanını pano, liste veya zaman çizelgesinde gösterir. Çalışma biçimini (serbest, Kanban, Scrum) oradan seçersin. "Geçmiş" ekranı eski işleri gösterir. Eski bir işi şemada yeniden oynatabilirsin. Başarısız olan görev için yöneticisi yeniden dener, daha güçlü model seçer veya görevi böler.
 

@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import { Tier } from './domain.ts';
 
-/** İlk ikisi bilgisayardaki CLI oturumunu, diğerleri API anahtarını kullanır. */
-export const ConnectionProvider = z.enum(['claude-code', 'codex', 'anthropic', 'openai', 'gemini', 'compatible']);
+/** İlk üçü hesap oturumunu, diğerleri API anahtarını kullanır. */
+export const ConnectionProvider = z.enum(['claude-code', 'codex', 'copilot', 'anthropic', 'openai', 'gemini', 'compatible']);
 export type ConnectionProvider = z.infer<typeof ConnectionProvider>;
 
-/** Bilgisayardaki oturumu kullanan araçlar. Dolar değil, abonelik kotası harcarlar. */
-export const isSubscription = (p: ConnectionProvider) => p === 'claude-code' || p === 'codex';
+const SUBSCRIPTIONS = ['claude-code', 'codex', 'copilot'] as const;
+export type SubscriptionProvider = (typeof SUBSCRIPTIONS)[number];
+/** Hesap oturumunu kullanan araçlar. Dolar değil, abonelik kotası harcarlar. */
+export const isSubscription = (p: ConnectionProvider): p is SubscriptionProvider => (SUBSCRIPTIONS as readonly string[]).includes(p);
 
 /** Seviyelerin Claude karşılıkları. */
 export const CLAUDE_MODELS: Record<Tier, string> = {
@@ -52,7 +54,7 @@ const HeaderName = z.string().trim().regex(/^[A-Za-z0-9-]{1,80}$/, 'Geçersiz ba
   .refine((n) => !/^(host|content-length|connection|transfer-encoding|cookie)$/i.test(n), 'Bu başlık ayarlanamaz');
 
 export const CreateConnectionBody = z.strictObject({
-  provider: ConnectionProvider.exclude(['claude-code', 'codex']),
+  provider: ConnectionProvider.exclude(SUBSCRIPTIONS),
   label: z.string().trim().min(1).max(60),
   baseUrl: z.url({ protocol: /^https?$/ }).optional(),
   apiKey: z.string().trim().min(1).max(4000).optional(),
@@ -69,6 +71,9 @@ export const UpdateConnectionBody = z.strictObject({ tiers: z.partialRecord(Tier
 export type UpdateConnectionBody = z.infer<typeof UpdateConnectionBody>;
 
 export const TestConnectionBody = z.strictObject({ model: z.string().trim().min(1).max(200) });
+/** OpenRouter girişinin kimliği: bağlantı giriş bitince oluşur, öncesinde kendi kimliği yoktur. */
+export const OPENROUTER_LOGIN = 'openrouter';
+export interface LoginStatus { state: 'idle' | 'waiting' | 'done' | 'failed'; url?: string; error?: string }
 export interface ConnectionTest { ms: number; reply: boolean; tools: boolean }
 
 export const AgentModel = z.strictObject({ connectionId: z.string(), model: z.string().trim().min(1).max(200) });

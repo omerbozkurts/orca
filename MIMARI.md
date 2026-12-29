@@ -430,18 +430,24 @@ Motor sağlayıcıyı bilmez. Yeni sağlayıcı eklemek yeni bir adaptör yazmak
 |---|---|---|---|
 | **Claude** | Claude Code'da açılmış kendi oturumun | Anthropic anahtarı | Claude Agent SDK |
 | **OpenAI** | Codex'te ChatGPT hesabıyla açılmış oturum | OpenAI anahtarı | `codex app-server`. `codex exec` canlı onay veremediği için kullanılmaz |
+| **GitHub Copilot** | GitHub hesabıyla oturum, Copilot aboneliği gerekir | Yok | Copilot SDK (`@microsoft/copilot-sdk`), ayrı süreç |
 | **Gemini** | Desteklenmez (7.3) | Google AI Studio anahtarı | Gemini API, Orca'nın kendi döngüsü |
-| **Diğerleri** | Ollama, LM Studio gibi yerel modeller | OpenRouter, DeepSeek, Mistral, EVREN vb. | OpenAI, Anthropic veya Gemini biçimli uç nokta, Orca'nın kendi döngüsü |
+| **Diğerleri** | Ollama, LM Studio gibi yerel modeller. OpenRouter'da hesapla giriş | OpenRouter, DeepSeek, Mistral, EVREN vb. | OpenAI, Anthropic veya Gemini biçimli uç nokta, Orca'nın kendi döngüsü |
 
-İlk ikisinde dosya düzenleme ve komut çalıştırma döngüsü CLI/SDK tarafından sağlanır. Diğerlerinde bu döngüyü Orca yazar. Araç adları Claude ile aynıdır (`Read`, `Write`, `Edit`, `Glob`, `Grep`, `Bash`), böylece aynı izin kuralları geçerlidir.
+İlk üçünde dosya düzenleme ve komut çalıştırma döngüsü CLI/SDK tarafından sağlanır. Diğerlerinde bu döngüyü Orca yazar. Araç adları Claude ile aynıdır (`Read`, `Write`, `Edit`, `Glob`, `Grep`, `Bash`), böylece aynı izin kuralları geçerlidir.
 
 **Oturum açma akışı**
 
-1. Ayarlar ekranı CLI'nin kurulu olup olmadığını ve oturum durumunu gösterir (`claude auth status`, `codex login status`).
-2. "Oturum aç" düğmesi sağlayıcının **kendi** giriş komutunu yeni bir terminal penceresinde başlatır.
-3. Kullanıcı girişi sağlayıcının resmî ekranında yapar, Orca durumu yeniden kontrol eder.
+1. Bağlantılar ekranı her aracın oturum durumunu gösterir.
+2. Codex: "Oturum aç" düğmesi `codex app-server` üzerinden girişi başlatır (`account/login/start`), OpenAI'ın giriş sayfası tarayıcıda açılır. Terminal gerekmez.
+3. Giriş bitince Codex haber verir (`account/login/completed`), Orca modelleri kendiliğinden yeniler. Yarım kalan giriş 10 dakika sonra kapanır.
+4. GitHub Copilot: giriş Copilot'un kendi çalışma zamanıyla yapılır (`account.authenticate`), oturumu o saklar. Oturum şifresiz dosyaya yazılacaksa giriş kabul edilmez. Orca'dan açılan hesap, bilgisayarda bulunan GitHub girişinden (`gh`) önce gelir.
+5. OpenRouter: OAuth PKCE. Tarayıcı, `127.0.0.1` üzerinde rastgele porttaki geçici bir adrese döner. `state` değeri uymayan kod kabul edilmez. Alınan anahtar kasaya yazılır ve bağlantı kendiliğinden eklenir.
+6. Claude: 7.3'teki kısıt yüzünden Orca içinde giriş düğmesi yoktur. Kullanıcı Claude Code'un kendisinde oturum açar veya Anthropic API anahtarı ekler.
 
-Orca parola veya oturum jetonu istemez, okumaz, kopyalamaz ve saklamaz. Web sohbet arayüzleri (claude.ai, chatgpt.com) tarayıcı otomasyonuyla sürülmez.
+**Copilot izinleri:** Her araç çağrısı `preToolUse` kancasıyla onaya düşürülür ve araç adı Orca'nın izin kurallarındaki karşılığına çevrilip `authorize`'a sorulur. Kancadan geçmeyen istek reddedilir. Arama sonucundan gizli dosyaların satırları çıkarılır. Projedeki kancalar ve ortamdaki GitHub anahtarları kullanılmaz.
+
+Orca parola istemez. Oturum jetonlarını okumaz ve kopyalamaz, yalnızca OpenRouter'ın verdiği API anahtarını kasada saklar. Web sohbet arayüzleri (claude.ai, chatgpt.com) tarayıcı otomasyonuyla sürülmez.
 
 **Beklenmedik ücret koruması:** Ortamda `ANTHROPIC_API_KEY` gibi bir değişken varsa CLI abonelik yerine anahtarı kullanabilir. Abonelik bağlantısı seçildiğinde alt süreç bu değişkenler çıkarılarak başlatılır. Her ajanda hangi bağlantının kullanıldığı görünür.
 
@@ -453,6 +459,8 @@ Aralık 2026'da resmî belgelerden kontrol edildi. Hukuki görüş değildir ve 
 |---|---|---|
 | **Claude** | Kendi planınla Agent SDK ve `claude -p` kullanımı belgelenmiş, plan limitlerinden düşer | Önceden onay olmadan ürün içinde claude.ai girişi sunmak yasak, API anahtarı gerekir |
 | **Codex** | `codex exec` kayıtlı oturumu kullanır. Otomasyon için API anahtarı öneriliyor | İncelenen sayfalarda açık izin bulunamadı. "Sign in with ChatGPT" programı araştırılmalı |
+| **GitHub Copilot** | Copilot SDK, uygulamaların kullanıcının GitHub hesabıyla çalışması için sunuluyor, plan kotasından düşer | Aynı yol kullanılabilir |
+| **OpenRouter** | Hesapla giriş (PKCE) üçüncü taraf uygulamalar için sunuluyor, kullanıcının bakiyesinden düşer | Aynı yol kullanılabilir, kayıt gerekmez |
 | **Gemini** | **Riskli.** Üçüncü taraf yazılımla Gemini CLI OAuth kullanımı koşul ihlali sayılıyor ve hesap kapatma nedeni olabilir. CLI'yi headless saran yerel araçların durumu net değil | Aynı kısıt geçerli, API anahtarı gerekir |
 
 **Tasarıma etkisi**
@@ -670,6 +678,7 @@ Kimlik sadedir: nötr zemin, tek vurgu rengi olarak camgöbeği (ana düğme, se
 | `GET /api/projects/:id/files?path=`, `/file?path=` | Klasör listesi, dosya içeriği (proje dışına çıkamaz) |
 | `PUT /api/agents/:id/model` | Ajanın bağlantısı ve modeli |
 | `GET /api/connections/:id/models` | Bağlantının erişebildiği modeller |
+| `GET/POST/DELETE /api/connections/:id/login` | Codex, Copilot veya OpenRouter (`openrouter` kimliğiyle) girişinin durumu, başlatılması ve iptali |
 | `GET/POST /api/projects/:id/git` | Git durumu, kullanıcı isteğiyle depo ve ilk commit |
 | `GET/PUT /api/projects/:id/checks` | Kayıtlı ve algılanan kalite kontrolleri |
 | `GET /api/runs/:id/diff` | Onay bekleyen değişiklikler |
