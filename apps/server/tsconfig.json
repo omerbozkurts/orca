@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "types": ["node"], "composite": false, "tsBuildInfoFile": "../../node_modules/.cache/server.tsbuildinfo" },
+  "include": ["src", "test", "../../packages/shared/src"]
+}
