@@ -100,6 +100,7 @@ test('klavyeyle iş yürütülür, aksayan görev kurtarılır, geçmişten oyna
   await test.step('ayarlar açılır, kaydedilir ve odak geri döner', async () => {
     await page.getByRole('button', { name: 'Ayarlar', exact: true }).press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Ayarlar' });
+    await expect(dialog.getByLabel('Kota dolunca başka modele geç')).toBeChecked();
     await dialog.getByLabel('Aynı anda çalışan ajan').fill('6');
     await shot('ayarlar');
     await audit(page, 'ayarlar');

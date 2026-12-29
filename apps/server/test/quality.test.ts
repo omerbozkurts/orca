@@ -1,6 +1,8 @@
+import { agentState } from '@orca/shared';
 import { describe, expect, it } from 'vitest';
+import { agentRecord } from '../src/org/agent-files.ts';
 import { finding, save, setupQuality, single, taskOf, works } from './quality-harness.ts';
-import { answer, app, count, create, git, nameOf, ok, on, pending, plan, read, requests, setup, task, view, write } from './team-harness.ts';
+import { answer, app, at, count, create, git, nameOf, ok, on, pending, plan, read, requests, setup, task, view, write } from './team-harness.ts';
 
 setup();
 setupQuality();
@@ -72,6 +74,9 @@ describe('kalite döngüsü', () => {
     await answer('plan');
     const final = await pending('final');
     expect([count('quality', 'inceleyici'), count('quality', 'test')]).toEqual([2, 1]);
+    // Kendi görevi olmayan inceleyici, denetimi bitince boşta görünmez ve kaydında yaptığı iş yazar.
+    expect(agentState(view(), at('inceleyici'))).toMatchObject({ status: 'done', text: 'Kalite denetimi: Sorun bulunmadı.' });
+    expect(agentRecord(app.orca.repo, at('inceleyici')).match(/\*\*Kalite denetimi\*\*/g)).toHaveLength(2);
     expect([works('backend').length, works('frontend').length]).toEqual([1, 2]);
     const second = requests.filter((r) => r.purpose === 'quality' && nameOf(r.agentId) === 'inceleyici')[1]!;
     expect(second.prompt).toContain('Yanıt yanlış');

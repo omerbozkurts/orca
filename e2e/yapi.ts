@@ -9,7 +9,8 @@ interface Suite { name: string; port: number; speed: number; server?: string; em
 export const suites = (list: Suite[]) => defineConfig({
   testDir: 'e2e',
   timeout: 90_000,
-  workers: list.length,
+  // Fazlası bilgisayarı yorar, git adımları zaman aşımına uğrar.
+  workers: Math.min(list.length, 6),
   // Windows 11 ile gelir, ayrıca tarayıcı indirmek gerekmez.
   use: { channel: 'msedge', actionTimeout: 8_000, viewport: { width: 1440, height: 860 } },
   projects: list.map((s) => ({

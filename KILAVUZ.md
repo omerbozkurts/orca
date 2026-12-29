@@ -34,9 +34,17 @@ Küçük işlerde sohbetin altındaki "İşi yapacak" listesinden tek bir ajan s
 
 Bir işi yeniden oynatmak model çalıştırmaz ve süren işi etkilemez. Uzun beklemeler kısaltılır.
 
+## Projeyi çalıştırmak
+
+Sol alt köşedeki **Çalıştır** düğmesine bas. Orca projeyi nasıl başlatacağını biliyorsa düğme mavidir, bilmiyorsa koyudur ve komutu senden ister. Orca başlatma komutunu kendisi bulur ve ilk seferde sana gösterir, onaylarsan sonraki açılışlar tek tıkla olur. Gerekli paketler kurulu değilse önce onları kurar.
+
+Proje hazır olunca **Siteyi aç** düğmesi çıkar. **Durdur** projeyi kapatır, Orca kapanınca da kapanır. Yanındaki simge komutu ve projenin yazdığı çıktıyı gösterir.
+
+Çalışan, proje klasöründeki sürümdür. Ekibin yaptığı değişiklikleri görmek için önce işi **Aktar**.
+
 ## İş akışını izlemek
 
-**İş akışı** ekranının üç görünümü vardır: **Pano** görevleri durumuna göre sütunlara dizer, **Liste** hepsini ajanı, rolü, planlanan zamanı ve süresiyle sıralar, **Zaman çizelgesi** planı çerçeve, gerçekleşeni dolu çubuk olarak gösterir. Bir göreve tıklayınca sağda ayrıntısı, beklediği ve onu bekleyen görevler açılır.
+**İş akışı** ekranının üç görünümü vardır: **Pano** görevleri durumuna göre sütunlara dizer, **Liste** hepsini ajanı, rolü, planlanan zamanı ve süresiyle sıralar, **Zaman çizelgesi** planı çerçeve, gerçekleşeni dolu çubuk olarak gösterir. Bir göreve tıklayınca sağda ayrıntısı, beklediği ve onu bekleyen görevler açılır. Süre yalnızca çalışılan zamandır, iş duraklatılınca ve ajan beklerken durur.
 
 Planlanan zaman tahmindir. Başta kaba bir varsayıma, birkaç görev bittikten sonra senin projelerindeki hıza dayanır. Plandan sapan görevde ne kadar geciktiği yazar. Kartlar sürüklenmez, durumlar ajanlar çalıştıkça değişir.
 
@@ -63,16 +71,21 @@ Aynı ekranın sağ üstünden çalışma biçimini seçersin:
 |---|---|
 | Görev başarısız oldu | Yöneticisi yeniden dener, daha güçlü modele verir veya görevi böler. İki deneme de yetmezse iş duraklar. Ajana başka model seçip **Sürdür** de |
 | Ajan 10 dakikadır ses vermiyor | Üstte uyarı çıkar, ajan beklemeye devam eder. İstersen **Duraklat**, sonra **Sürdür** |
-| Kota veya bütçe doldu | O bağlantı durur, diğer ajanlar sürer. Ajana başka model seç veya bekleyip sürdür |
+| Kota doldu | Ajan, bağlı olduğun başka bir araca kendiliğinden geçer ve sohbette haber verilir. Uygun araç yoksa veya modeli sen seçtiysen o ajan bekler: başka model seç veya bekleyip sürdür |
+| Bütçe doldu | O bağlantı durur, diğer ajanlar sürer. Bütçeyi artır veya ajana başka model seç |
 | Kontrol komutu başarısız oldu | İş en çok üç tur düzeltilir, sonra karar sana gelir |
 | Aktarırken çakışma çıktı | Projede bu arada commit atmışsın demektir. Sohbetten ekibe düzeltmesini söyle |
+| Proje çalışmadı | **Çalışmadı, nedenini gör** yazısına bas. Çıktıyı sohbete yapıştırıp ekipten düzeltmesini isteyebilirsin |
 | Sunucu kapandı veya bilgisayar yeniden başladı | İş duraklatılmış açılır, **Sürdür** kaldığı yerden devam ettirir |
 
 ## Token ve hız
 
 - **Token** sekmesi her ajanın bağlamını gösterir. Kullanılmayan araçları kapatmak ve biten ajanların konuşmasını temizlemek harcamayı azaltır.
 - Bütçeyi orkestratörün ayarlarından koyarsın. Tahminidir ve yalnızca API anahtarıyla yapılan harcamayı sayar.
-- Sağ üstteki **Ayarlar**'dan aynı anda çalışan ajan sayısını değiştirirsin. Yüksek sınır işi hızlandırır ama abonelik kotasını daha çabuk doldurur.
+- Orca'yı İngilizce kullanmak için sağ üstteki **Ayarlar**'dan dili **English** yap. Hazır rol ve ajan adları da çevrilir, ajanlar sana İngilizce yazar. Senin verdiğin adlar ve eski işlerin kayıtları olduğu gibi kalır.
+- Sağ üstteki **Ayarlar**'dan aynı anda çalışan ajan sayısını değiştirirsin. Yüksek sınır işi hızlandırır ama abonelik kotasını daha çabuk doldurur. Kota dolunca başka modele geçmeyi de buradan kapatırsın.
+- Orkestratör yeni ajanları bağlı olduğun araçlara dağıtır. Hangi modelin seçildiğini planı onaylamadan görürsün.
+- Ajanın **Görev** sekmesinin altında **Ajan dosyası** vardır: birimi, görev tanımı, yapacağı ve yaptığı iş. Rolü başka bir model devralınca işi buradan öğrenir.
 - **Kontroller**'deki "Bu komutu her görevin kopyasında da çalıştır" seçeneği, ajanların kendi kopyalarında test çalıştırabilmesini sağlar. Büyük projede her görevi yavaşlatır.
 
 ## Klavye

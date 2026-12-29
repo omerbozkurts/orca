@@ -1,7 +1,12 @@
 import type { AgentStatus, ApiFormat, CheckResult, ConnectionProvider, ContextItem, HandoffKind, Permission, QualityReport, Method, RoleArea, RoleIcon, RunStatus, Severity, TaskStatus, Tier } from '@orca/shared';
+import { locale } from '@orca/shared';
+import { en } from './en.ts';
+import { language } from './lang.ts';
 
-/** Arayüz metinleri tek yerde durur, çeviri bu dosyanın eşleniğiyle yapılır. */
-export const tr = {
+const money = (usd: number) => (usd < 0.01 ? '0,01 $ altı' : `${usd.toFixed(2).replace('.', ',')} $`);
+
+/** Arayüz metinleri burada, İngilizceleri `en.ts` dosyasındadır. Eksik çeviriyi derleyici bulur. */
+const turkish = {
   runStatus: {
     draft: 'Hazırlanıyor', analyzing: 'İstek inceleniyor', awaiting_plan_approval: 'Plan onayı bekliyor',
     running: 'Çalışıyor', integrating: 'Birleştiriliyor', quality: 'Kalite kontrolünde',
@@ -19,6 +24,7 @@ export const tr = {
   handoff: {
     assign: 'Görev', deliver: 'Teslim', revise: 'Düzeltme', question: 'Soru', answer: 'Yanıt', escalate: 'Üste taşıma',
   } satisfies Record<HandoffKind, string>,
+  contextNames: { system: 'Sistem talimatı', tools: 'Temel araçlar' } as Record<string, string>,
   contextKind: {
     system: 'Sistem', tools: 'Araçlar', mcp: 'MCP sunucuları', skill: 'Skill’ler', memory: 'Bellek dosyaları',
   } satisfies Record<ContextItem['kind'], string>,
@@ -57,6 +63,15 @@ export const tr = {
   checkName: (n: number) => `${n}. kontrolün adı`, checkCommand: (n: number) => `${n}. komut`, removeCheck: (n: number) => `${n}. kontrolü sil`,
   addCheck: 'Kontrol ekle', useDetected: 'Bulunanları kullan', saveChecks: 'Onayla ve kaydet',
   checksRisk: 'Komutlar projenin ayrı bir kopyasında ama senin yetkinle çalışır ve ajanların yazdığı kodu çalıştırır.',
+  launch: 'Çalıştır', launchHint: 'Projeyi çalıştır', launchTitle: 'Projeyi çalıştır', launchDetails: 'Çalıştırma komutu ve çıktısı',
+  launchRunning: 'Çalışıyor', openSite: 'Siteyi aç', stop: 'Durdur', launchStop: 'Projeyi durdur',
+  launchFailed: 'Çalışmadı, nedenini gör', launchEnded: 'Bitti, çıktıyı gör', launchOutput: 'Projenin çıktısı', launchCommand: 'Başlatma komutu',
+  launchSaved: 'Proje bu komutla çalışır.', launchDetected: 'Projende bu komutu bulduk. Onaylarsan sonraki açılışlar tek tıkla olur.',
+  launchPage: 'Projedeki sayfa doğrudan açılır, komut gerekmez. İstersen kendi komutunu yazabilirsin.',
+  launchNone: 'Projeyi başlatacak bir şey bulunamadı. Henüz bir şey yapılmadıysa önce ekibe iş ver, komutu biliyorsan kendin yaz.',
+  launchSetup: 'Gerekli paketler kurulu değil, önce bu komutla kurulacak:', useDetectedCommand: 'Bulunan komutu kullan',
+  launchRisk: 'Komut proje klasöründe, senin yetkinle çalışır. Süren işin değişiklikleri ancak aktarıldıktan sonra görünür.',
+  launchLive: 'Proje çalışıyor. Orca kapanınca o da durur.',
   quality: 'Kalite denetimi', qualityRound: (n: number) => `${n}. tur`,
   qualityResult: { passed: 'Kalite denetimi geçti', failed: 'Kalite denetimi sorun buldu', incomplete: 'Yeni sorun yok ama denetim eksik' } satisfies Record<QualityReport['result'], string>,
   checkStatus: { passed: 'geçti', failed: 'başarısız', known: 'önceden de başarısızdı' } satisfies Record<CheckResult['status'], string>,
@@ -71,9 +86,9 @@ export const tr = {
   tabs: { model: 'Model', settings: 'Ayarlar', task: 'Görev', activity: 'Etkinlik', context: 'Bağlam' },
   noTask: 'Bu ajana henüz görev verilmedi.', noActivity: 'Henüz etkinlik yok.',
   goal: 'Beklenen sonuç', criteria: 'Kabul ölçütleri', usage: 'Harcanan token',
-  cost: (usd: number) => `tahmini ${usd < 0.01 ? '0,01 $ altı' : `${usd.toFixed(2).replace('.', ',')} $`}`,
+  cost: (usd: number) => `tahmini ${money(usd)}`,
   budget: 'İş başına bütçe ($)', noBudget: 'Sınır yok', budgetHint: 'API anahtarıyla çalışan modellerin tahmini harcaması bu sınıra gelince iş duraklar. Abonelikler sayılmaz.',
-  spent: (usd: number) => `Bu işte şu ana kadar ${usd < 0.01 ? '0,01 $ altı' : `${usd.toFixed(2).replace('.', ',')} $`}.`,
+  spent: (usd: number) => `Bu işte şu ana kadar ${money(usd)}.`,
   tiers: 'Seviyeler', tiersHint: 'Orkestratör görevin zorluğuna göre seviye seçer. Boş seviyede ajanın kendi modeli çalışır.', agentsOwn: 'Ajanın kendi modeli',
   pricesHint: 'Fiyatlar 1 milyon token başına dolardır, önce girdi sonra çıktı. Bütçe kullanıyorsan gerekir.', addPrice: 'Fiyat ekle', input: 'Girdi', output: 'Çıktı',
   priceModel: (n: number) => `${n}. fiyatın modeli`, priceInput: (n: number) => `${n}. fiyat, girdi`, priceOutput: (n: number) => `${n}. fiyat, çıktı`, removePrice: (n: number) => `${n}. fiyatı kaldır`,
@@ -133,6 +148,8 @@ export const tr = {
 
   settings: 'Ayarlar', settingsLoading: 'Ayarlar yükleniyor', saveSettings: 'Kaydet',
   limits: { maxSessions: 'Aynı anda çalışan ajan', maxPerProvider: 'Aynı bağlantıyı kullanan ajan' },
+  autoSwitch: 'Kota dolunca başka modele geç', autoSwitchHint: 'Kotası dolan ajan, bağlı olduğun başka bir araca geçer ve sana haber verilir. Proje kodun o aracın sağlayıcısına da gider. Senin seçtiğin modeller değişmez.',
+  record: 'Ajan dosyası', recordHint: 'Rolü başka bir model devralınca işi buradan öğrenir. Orca bunu kendiliğinden günceller.',
   limitsHint: 'Yüksek sınır işi hızlandırır ama abonelik kotasını daha çabuk doldurur. Süren işe de hemen uygulanır.',
 
   silent: (n: string, minutes: number) => `${n} ${minutes} dakikadır yanıt vermiyor. Beklemeye devam ediliyor.`,
@@ -160,7 +177,7 @@ export const tr = {
   connected: (n: number) => (n ? `Bağlı, ${n} model` : 'Bağlı, model adı elle yazılır'), checking: 'Kontrol ediliyor', recheck: 'Yeniden kontrol et',
   addConnection: 'Yeni bağlantı', provider: 'Sağlayıcı', name: 'Ad', address: 'Adres', apiKey: 'API anahtarı', optional: 'gerekmiyorsa boş bırak',
   keyNote: 'Anahtar Windows Kimlik Bilgisi Yöneticisi’nde saklanır. Proje kodun, bu bağlantıyı kullanan ajanlar çalıştığında seçtiğin sağlayıcıya gönderilir.',
-  presetServices: 'Bulut servisleri', presetLocal: 'Bu bilgisayarda', presetOther: 'Diğer',
+  presetServices: 'Bulut servisleri', presetLocal: 'Bu bilgisayarda', presetOther: 'Diğer', customApi: 'Özel API',
   apiFormat: 'API biçimi', formats: { openai: 'OpenAI uyumlu', anthropic: 'Anthropic uyumlu', gemini: 'Gemini uyumlu' } satisfies Record<ApiFormat, string>,
   keyHeader: 'Anahtar başlığı', keyHeaderHint: { openai: 'Authorization', anthropic: 'x-api-key', gemini: 'x-goog-api-key' } satisfies Record<ApiFormat, string>,
   addHeader: 'Ek başlık ekle', headerName: (n: number) => `${n}. başlık adı`, headerValue: (n: number) => `${n}. başlık değeri`, removeHeader: (n: number) => `${n}. başlığı sil`,
@@ -191,23 +208,30 @@ export const tr = {
   templatesHint: 'Ekibi modelleri, talimatları ve kilitleriyle saklar. Başka bir projede uygulayabilirsin.', templateName: 'Şablon adı', saveTemplate: 'Bu ekibi kaydet', noTemplates: 'Henüz şablon yok.',
   templateSize: (n: number) => `${n} ajan`, apply: 'Uygula', applyConfirm: (n: string) => `Bu projenin ekibi “${n}” ile değişecek.`, yesApply: 'Ekibi değiştir',
   removeTemplate: (n: string) => `${n} şablonunu sil`, sampleTemplate: 'Örnek projenin ekibi sabittir, şablonu kendi projende uygulayabilirsin.',
-  taskTier: (t: string) => `${t}: model seviyesi`, yourChoice: 'sen seçtin', willJoin: (n: string, up: string) => `Ekibe eklenecek: ${n}, ${up} altında.`, after: (n: string) => `(${n} bitince)`,
+  taskTier: (t: string) => `${t}: model seviyesi`, yourChoice: 'sen seçtin', willJoin: (n: string, up: string, model: string) => `Ekibe eklenecek: ${n}, ${up} altında. Model: ${model}.`, after: (n: string) => `(${n} bitince)`,
 
   connect: 'Bağlan', connecting: 'Bağlanıyor', remove: (n: string) => `${n} bağlantısını sil`,
+
+  sessionFailed: 'Oturum açılamadı', requestFailed: 'İstek tamamlanamadı',
+  /** Kod ana hatlarındaki tür adları. Listede olmayan olduğu gibi yazılır. */
+  symbols: {} as Record<string, string>,
+  money, tokens: { million: 'mn', thousand: 'bin' }, units: { second: 'sn', minute: 'dk', hour: 'sa' },
 };
+export type Dictionary = typeof turkish;
+export const tr: Dictionary = language === 'en' ? en : turkish;
 
-const compact = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
+const compact = new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 });
 export const tokens = (n: number) =>
-  n >= 1_000_000 ? `${compact.format(n / 1_000_000)} mn` : n >= 1000 ? `${compact.format(n / 1000)} bin` : String(n);
+  n >= 1_000_000 ? `${compact.format(n / 1_000_000)} ${tr.tokens.million}` : n >= 1000 ? `${compact.format(n / 1000)} ${tr.tokens.thousand}` : String(n);
 
-export const time = (at: string | number, seconds = false) => new Date(at).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', ...(seconds && { second: '2-digit' }) });
+export const time = (at: string | number, seconds = false) => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', ...(seconds && { second: '2-digit' }) });
 /** 14:20 - 14:35. Bir dakikadan kısa aralıkta saniye, başka günde tarih de yazılır. */
 export const when = (start: string, end?: string) => {
-  const day = new Date(start).toDateString() === new Date().toDateString() ? '' : `${new Date(start).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })} `;
+  const day = new Date(start).toDateString() === new Date().toDateString() ? '' : `${new Date(start).toLocaleDateString(locale(), { day: 'numeric', month: 'short' })} `;
   const short = !!end && Date.parse(end) - Date.parse(start) < 60_000;
   return `${day}${time(start, short)}${end ? ` - ${time(end, short)}` : ''}`;
 };
 
 /** 75000 → 1:15 */
 export const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
-export const span = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)} sn` : ms < 3_600_000 ? `${Math.round(ms / 60_000)} dk` : `${Math.floor(ms / 3_600_000)} sa ${Math.round(ms / 60_000) % 60} dk`);
+export const span = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)} ${tr.units.second}` : ms < 3_600_000 ? `${Math.round(ms / 60_000)} ${tr.units.minute}` : `${Math.floor(ms / 3_600_000)} ${tr.units.hour} ${Math.round(ms / 60_000) % 60} ${tr.units.minute}`);

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { isSubscription, OPENROUTER_LOGIN, type Connection, type ConnectionTest, type CreateConnectionBody, type ModelOption, type UpdateConnectionBody } from '@orca/shared';
+import { isSubscription, OPENROUTER_LOGIN, type Connection, type ConnectionTest, type CreateConnectionBody, type ModelOption, type UpdateConnectionBody, tx } from '@orca/shared';
 import type { Repository } from '../db/repository.ts';
 import { AppError, conflict, notFound } from '../errors.ts';
 import { listClaudeModels, listCodexModels } from './cli.ts';
@@ -48,7 +48,7 @@ export class ConnectionService {
     const c = this.#repo.connection(id);
     if (!c && id !== OPENROUTER_LOGIN) throw notFound('Bağlantı');
     const login = this.#logins[c?.provider ?? id];
-    if (!login) throw new AppError(400, 'Bu bağlantıda Orca içinden oturum açılamaz');
+    if (!login) throw new AppError(400, tx('Bu bağlantıda Orca içinden oturum açılamaz', 'You cannot sign in to this connection from Orca'));
     return login;
   }
 
@@ -68,7 +68,7 @@ export class ConnectionService {
   async #target(c: Connection, provider: ApiProvider): Promise<ApiTarget> {
     const key = c.hasKey ? await this.#secrets.get(c.id) : undefined;
     const headers = c.headerNames.length ? await this.#secrets.get(`${c.id}:headers`) : '{}';
-    if ((c.hasKey && !key) || !headers) throw conflict('Kayıtlı API anahtarı bulunamadı. Bağlantıyı silip yeniden ekle.');
+    if ((c.hasKey && !key) || !headers) throw conflict(tx('Kayıtlı API anahtarı bulunamadı. Bağlantıyı silip yeniden ekle.', 'The saved API key was not found. Delete the connection and add it again.'));
     return { provider, baseUrl: c.baseUrl, key, format: c.format, keyHeader: c.keyHeader, headers: JSON.parse(headers) as Record<string, string> };
   }
 
@@ -76,7 +76,7 @@ export class ConnectionService {
   async test(id: string, model: string): Promise<ConnectionTest> {
     const c = this.#repo.connection(id);
     if (!c) throw notFound('Bağlantı');
-    if (isSubscription(c.provider)) throw new AppError(400, 'Bu araç dosya düzenlemeyi kendisi yapar, denemeye gerek yok');
+    if (isSubscription(c.provider)) throw new AppError(400, tx('Bu araç dosya düzenlemeyi kendisi yapar, denemeye gerek yok', 'This tool edits files itself, no test needed'));
     return probe(await this.#target(c, c.provider), model);
   }
 
@@ -98,9 +98,9 @@ export class ConnectionService {
   async remove(id: string) {
     const c = this.#repo.connection(id);
     if (!c) throw notFound('Bağlantı');
-    if (c.builtin) throw conflict('Bu bağlantı silinemez');
+    if (c.builtin) throw conflict(tx('Bu bağlantı silinemez', 'This connection cannot be deleted'));
     const users = this.#repo.agentsUsing(id);
-    if (users.length) throw conflict(`Bağlantıyı kullanan ajanlar var: ${[...new Set(users)].join(', ')}`);
+    if (users.length) throw conflict(tx(`Bağlantıyı kullanan ajanlar var: ${[...new Set(users)].join(', ')}`, `Some agents use this connection: ${[...new Set(users)].join(', ')}`));
     this.#repo.deleteConnection(id);
     if (c.hasKey) await this.#secrets.delete(id);
     if (c.headerNames.length) await this.#secrets.delete(`${id}:headers`);

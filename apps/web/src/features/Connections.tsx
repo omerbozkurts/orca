@@ -29,7 +29,7 @@ const groups: [string, Preset[]][] = [
     { ...service('Ollama', 'http://localhost:11434/v1'), keyless: true },
     { ...service('LM Studio', 'http://localhost:1234/v1'), keyless: true },
   ]],
-  [tr.presetOther, [{ label: 'Özel API', provider: 'compatible', baseUrl: '', custom: true, keyless: true }]],
+  [tr.presetOther, [{ label: tr.customApi, provider: 'compatible', baseUrl: '', custom: true, keyless: true }]],
 ];
 const presets = groups.flatMap(([, list]) => list);
 

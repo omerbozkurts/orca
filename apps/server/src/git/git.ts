@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { devNull } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { GitState, RunDiff } from '@orca/shared';
+import { type GitState, type RunDiff, tx } from '@orca/shared';
 import { AppError, conflict } from '../errors.ts';
 
 const MAX_PATCH = 1024 * 1024;
@@ -17,7 +17,7 @@ function exec(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise
       cwd, windowsHide: true, maxBuffer: 64 * 1024 * 1024,
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', ...env },
     }, (error, out, err) => {
-      if (error && typeof error.code !== 'number') reject(new AppError(500, 'git çalıştırılamadı. Git kurulu mu?'));
+      if (error && typeof error.code !== 'number') reject(new AppError(500, tx('git çalıştırılamadı. Git kurulu mu?', 'Could not run git. Is Git installed?')));
       else resolve({ code: error ? Number(error.code) : 0, out, err });
     });
   });
@@ -69,7 +69,7 @@ export const run = async (cwd: string, args: string[], env?: NodeJS.ProcessEnv):
 const git = (cwd: string, ...args: string[]) => gitWith(undefined, cwd, ...args);
 async function gitWith(env: NodeJS.ProcessEnv | undefined, cwd: string, ...args: string[]) {
   const r = await run(cwd, args, env);
-  if (r.code !== 0) throw new AppError(500, `git ${args.find((a) => !a.startsWith('-') && !a.includes('='))} başarısız: ${r.err.trim().slice(0, 400)}`);
+  if (r.code !== 0) throw new AppError(500, tx(`git ${args.find((a) => !a.startsWith('-') && !a.includes('='))} başarısız: ${r.err.trim().slice(0, 400)}`, `git ${args.find((a) => !a.startsWith('-') && !a.includes('='))} failed: ${r.err.trim().slice(0, 400)}`));
   return r.out.trim();
 }
 
@@ -107,7 +107,7 @@ export async function gitInit(root: string) {
   const [head, env, who] = await Promise.all([run(root, ['rev-parse', '--verify', 'HEAD']), safeGitEnv(root), identity(root)]);
   if (head.code === 0) return;
   await gitWith(env, root, 'add', '-A', '--', '.');
-  await gitWith(env, root, ...who, 'commit', '--allow-empty', '-m', 'İlk commit');
+  await gitWith(env, root, ...who, 'commit', '--allow-empty', '-m', tx('İlk commit', 'Initial commit'));
 }
 
 /** Kullanıcının kendi kimliği varsa o kullanılır. */
@@ -201,7 +201,7 @@ export async function mergeInto(cwd: string, branch: string, message: string): P
   const r = await run(cwd, [...IDENTITY, 'merge', '--no-ff', '--no-verify', '-m', message, branch]);
   if (r.code === 0) return [];
   const files = await unmerged(cwd);
-  if (!files.length) throw new AppError(500, `Dal birleştirilemedi: ${(r.err || r.out).trim().slice(0, 300)}`);
+  if (!files.length) throw new AppError(500, tx(`Dal birleştirilemedi: ${(r.err || r.out).trim().slice(0, 300)}`, `Could not merge the branch: ${(r.err || r.out).trim().slice(0, 300)}`));
   return files;
 }
 
@@ -253,13 +253,13 @@ export async function diff(root: string, baseCommit: string, ref: string): Promi
 export async function mergeRun(root: string, baseBranch: string, runId: string, message: string) {
   const branch = branchOf(runId);
   const current = (await run(root, ['symbolic-ref', '--short', '-q', 'HEAD'])).out.trim();
-  if (current !== baseBranch) throw conflict(`İş "${baseBranch}" dalından başladı, şu an "${current || 'dalsız commit'}" açık. O dala dönüp yeniden dene.`);
+  if (current !== baseBranch) throw conflict(tx(`İş "${baseBranch}" dalından başladı, şu an "${current || 'dalsız commit'}" açık. O dala dönüp yeniden dene.`, `The run started from "${baseBranch}", but "${current || 'a detached commit'}" is checked out now. Switch back to that branch and try again.`));
   const trial = await run(root, ['merge-tree', '--write-tree', '--name-only', 'HEAD', branch]);
-  if (trial.code !== 0) throw conflict('Bu arada projede yaptığın commit’lerle çakışma var. Sohbetten ajana düzeltmesini söyleyebilir veya işi iptal edebilirsin.');
+  if (trial.code !== 0) throw conflict(tx('Bu arada projede yaptığın commit’lerle çakışma var. Sohbetten ajana düzeltmesini söyleyebilir veya işi iptal edebilirsin.', 'This conflicts with commits you made in the project meanwhile. Ask the agent in chat to fix it, or cancel the run.'));
   const merged = await run(root, [...(await identity(root)), 'merge', '--no-ff', '--no-verify', '-m', message, branch]);
   if (merged.code === 0) return;
   await run(root, ['merge', '--abort']);
   throw conflict(/overwritten by merge/.test(merged.err)
-    ? 'Commit edilmemiş değişikliklerin aynı dosyalarda. Önce onları commit’le, sonra yeniden aktar.'
-    : `Aktarılamadı: ${merged.err.trim().slice(0, 300)}`);
+    ? tx('Commit edilmemiş değişikliklerin aynı dosyalarda. Önce onları commit’le, sonra yeniden aktar.', 'You have uncommitted changes in the same files. Commit them first, then apply again.')
+    : tx(`Aktarılamadı: ${merged.err.trim().slice(0, 300)}`, `Could not apply: ${merged.err.trim().slice(0, 300)}`));
 }

@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os';
 import { query } from '@anthropic-ai/claude-agent-sdk';
-import type { ModelOption } from '@orca/shared';
+import { type ModelOption, tx } from '@orca/shared';
 import { AppError } from '../errors.ts';
 import { AppServer } from '../providers/codex/app-server.ts';
 
@@ -33,7 +33,7 @@ export async function listClaudeModels(): Promise<ModelOption[]> {
     return [...new Map(models.map((m) => [m.id, m])).values()];
   } catch (error) {
     if (error instanceof AppError) throw error;
-    throw new AppError(502, abort.signal.aborted ? 'Claude Code zamanında yanıt vermedi' : 'Claude Code başlatılamadı');
+    throw new AppError(502, abort.signal.aborted ? tx('Claude Code zamanında yanıt vermedi', 'Claude Code did not respond in time') : tx('Claude Code başlatılamadı', 'Could not start Claude Code'));
   } finally {
     clearTimeout(timer);
     session.close();
@@ -44,8 +44,8 @@ export async function listClaudeModels(): Promise<ModelOption[]> {
 /** Oturum yoksa ya da kullanım ücretliyse hata verir. Anahtarla girilmiş hesabı "oturum" bağlantısı gizlememeli. */
 export async function requireChatGpt(server: AppServer) {
   const { account } = await server.call<{ account: { type: string } | null }>('account/read', {});
-  if (!account) throw new AppError(409, "Codex oturumu açık değil. Bağlantılar'dan oturum aç.", 'login');
-  if (account.type !== 'chatgpt') throw new AppError(409, "Codex, ChatGPT hesabı yerine API anahtarıyla açılmış. Bağlantılar'dan ChatGPT hesabınla oturum aç veya OpenAI API bağlantısı ekle.", 'login');
+  if (!account) throw new AppError(409, tx("Codex oturumu açık değil. Bağlantılar'dan oturum aç.", 'You are not signed in to Codex. Sign in from Connections.'), 'login');
+  if (account.type !== 'chatgpt') throw new AppError(409, tx("Codex, ChatGPT hesabı yerine API anahtarıyla açılmış. Bağlantılar'dan ChatGPT hesabınla oturum aç veya OpenAI API bağlantısı ekle.", 'Codex is signed in with an API key instead of a ChatGPT account. Sign in with your ChatGPT account from Connections, or add an OpenAI API connection.'), 'login');
 }
 
 export async function listCodexModels(command?: [string, string[]]): Promise<ModelOption[]> {

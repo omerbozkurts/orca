@@ -1,4 +1,4 @@
-import type { ConnectionTest } from '@orca/shared';
+import { type ConnectionTest, tx } from '@orca/shared';
 import { AppError } from '../errors.ts';
 import { formatOf, rejectKeyErrors, send, type ApiTarget } from './http.ts';
 
@@ -37,7 +37,8 @@ export async function probe(target: ApiTarget, model: string): Promise<Connectio
   // Araç alanını tanımayan modeller 4xx döner, bu durumda yalın istek denenir.
   if ([400, 404, 422].includes(res.status)) res = await ask(false);
   if (res.status !== 400) rejectKeyErrors(res, format);
-  if (!res.ok) throw new AppError(502, `Model yanıt vermedi (${res.status}): ${(await res.text()).replace(/\s+/g, ' ').slice(0, 200)}`);
+  const detail = res.ok ? '' : (await res.text()).replace(/\s+/g, ' ').slice(0, 200);
+  if (!res.ok) throw new AppError(502, tx(`Model yanıt vermedi (${res.status}): ${detail}`, `The model did not respond (${res.status}): ${detail}`));
   const body: unknown = await res.json().catch(() => ({}));
   let reply: boolean;
   let tools: boolean;
@@ -54,6 +55,6 @@ export async function probe(target: ApiTarget, model: string): Promise<Connectio
     tools = parts.some((p) => p.functionCall?.name === TOOL.name);
     reply = parts.length > 0;
   }
-  if (!reply) throw new AppError(502, 'Model beklenen biçimde yanıt vermedi. API biçimini kontrol et.');
+  if (!reply) throw new AppError(502, tx('Model beklenen biçimde yanıt vermedi. API biçimini kontrol et.', 'The model did not respond in the expected format. Check the API format.'));
   return { ms: Date.now() - started, reply, tools };
 }

@@ -36,7 +36,7 @@ export function TaskBoard({ tasks, agents, roles, colors, now }: TaskListProps) 
                         <span className="min-w-0"><span className="block truncate" title={name}>{name}</span>{role && <span className="block truncate text-soft" title={role}>{role}</span>}</span>
                       </span>
                       <span className="mt-1.5 flex flex-wrap gap-x-2 text-xs text-soft tabular-nums">
-                        {t.status === 'done' ? t.startedAt && t.endedAt && <span>{span(Date.parse(t.endedAt) - Date.parse(t.startedAt))}</span>
+                        {t.status === 'done' ? t.startedAt && <span title={tr.duration}>{span(t.workedMs)}</span>
                           : t.plannedStart && t.plannedEnd && <span title={tr.planned}>{when(t.plannedStart, t.plannedEnd)}</span>}
                         {t.sprint && <span>{tr.sprint(t.sprint)}</span>}
                         {late > 0 && <span className="text-revise">{tr.late(span(late))}</span>}

@@ -2,7 +2,7 @@ import { open, readdir, realpath, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import type { DirectoryListing, FileContent, FileEntry } from '@orca/shared';
+import { type DirectoryListing, type FileContent, type FileEntry, tx } from '@orca/shared';
 import { AppError, notFound } from '../errors.ts';
 
 const IGNORED = new Set(['.git', 'node_modules', 'dist', 'build', 'out', 'target', '.next', '.venv', 'venv', '__pycache__', '.gradle', '.idea', '.vs', 'bin', 'obj', 'coverage', '.cache']);
@@ -15,7 +15,7 @@ function readable(error: unknown): never {
   if (error instanceof AppError) throw error;
   const { code } = error as NodeJS.ErrnoException;
   if (code === 'ENOENT' || code === 'ENOTDIR') throw notFound('Dosya veya klasör');
-  if (code === 'EPERM' || code === 'EACCES') throw new AppError(403, 'Bu klasöre erişim izni yok');
+  if (code === 'EPERM' || code === 'EACCES') throw new AppError(403, tx('Bu klasöre erişim izni yok', 'No permission to access this folder'));
   throw error;
 }
 
@@ -28,9 +28,9 @@ const inside = (root: string, target: string) => {
 async function locate(root: string, path: string) {
   const base = await realpath(root);
   const target = resolve(base, path);
-  if (!inside(base, target)) throw new AppError(400, 'Yol proje klasörünün dışında');
+  if (!inside(base, target)) throw new AppError(400, tx('Yol proje klasörünün dışında', 'The path is outside the project folder'));
   const real = await realpath(target);
-  if (!inside(base, real)) throw new AppError(400, 'Yol proje klasörünün dışında');
+  if (!inside(base, real)) throw new AppError(400, tx('Yol proje klasörünün dışında', 'The path is outside the project folder'));
   return real;
 }
 
@@ -71,7 +71,7 @@ export async function listDirectories(path: string | undefined): Promise<Directo
   if (!path) {
     const home = homedir();
     const places = [
-      { name: 'Masaüstü', path: join(home, 'Desktop') }, { name: 'Belgeler', path: join(home, 'Documents') },
+      { name: tx('Masaüstü', 'Desktop'), path: join(home, 'Desktop') }, { name: tx('Belgeler', 'Documents'), path: join(home, 'Documents') },
       { name: basename(home), path: home },
       ...(process.platform === 'win32'
         ? Array.from({ length: 24 }, (_, i) => `${String.fromCharCode(67 + i)}:\\`).map((p) => ({ name: p, path: p }))
@@ -79,7 +79,7 @@ export async function listDirectories(path: string | undefined): Promise<Directo
     ];
     return { path: null, parent: null, dirs: places.filter((p) => existsSync(p.path)) };
   }
-  if (!isAbsolute(path)) throw new AppError(400, 'Tam klasör yolu gerekli');
+  if (!isAbsolute(path)) throw new AppError(400, tx('Tam klasör yolu gerekli', 'A full folder path is required'));
   try {
     const here = resolve(path);
     const entries = await readdir(here, { withFileTypes: true });
@@ -98,13 +98,13 @@ export async function listDirectories(path: string | undefined): Promise<Directo
 /** Proje olarak açılabilecek klasörü doğrular ve gerçek yolunu döndürür. */
 export async function projectRoot(path: string): Promise<string> {
   const clean = path.replace(/^"(.*)"$/, '$1');
-  if (!isAbsolute(clean)) throw new AppError(400, 'Tam klasör yolu gerekli');
+  if (!isAbsolute(clean)) throw new AppError(400, tx('Tam klasör yolu gerekli', 'A full folder path is required'));
   try {
     const root = await realpath(clean);
-    if (!(await stat(root)).isDirectory()) throw new AppError(400, 'Bu bir klasör değil');
+    if (!(await stat(root)).isDirectory()) throw new AppError(400, tx('Bu bir klasör değil', 'This is not a folder'));
     // Sürücünün veya kullanıcı klasörünün tamamı izlenmez.
     if (inside(root, await realpath(homedir())) || dirname(root) === root) {
-      throw new AppError(400, 'Bu klasör çok geniş. Projenin kendi klasörünü seç.');
+      throw new AppError(400, tx('Bu klasör çok geniş. Projenin kendi klasörünü seç.', 'This folder is too broad. Choose the project folder itself.'));
     }
     return root;
   } catch (error) {

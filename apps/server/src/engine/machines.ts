@@ -1,4 +1,4 @@
-import { isRunOver, isTaskOver, type RunStatus, type TaskStatus } from '@orca/shared';
+import { isRunOver, isTaskOver, type RunStatus, type TaskStatus, tx } from '@orca/shared';
 
 const taskTransitions = {
   dependencies_met: { pending: 'ready' },
@@ -22,7 +22,7 @@ export function nextTaskStatus(from: TaskStatus, event: TaskEvent): TaskStatus {
   if (event === 'cancel' && !isTaskOver(from)) return 'cancelled';
   const to = event === 'cancel' ? undefined
     : (taskTransitions[event] as Partial<Record<TaskStatus, TaskStatus>>)[from];
-  if (!to) throw new Error(`Tanımsız görev geçişi: ${from} + ${event}`);
+  if (!to) throw new Error(tx(`Tanımsız görev geçişi: ${from} + ${event}`, `Undefined task transition: ${from} + ${event}`));
   return to;
 }
 
@@ -44,5 +44,5 @@ export function assertRunTransition(from: RunStatus, to: RunStatus, pausedFrom: 
     to === 'failed' || to === 'cancelled' ||
     (to === 'paused' ? from !== 'paused' : from === 'paused' ? to === pausedFrom : !!runFlow[from]?.includes(to))
   );
-  if (!allowed) throw new Error(`Tanımsız iş geçişi: ${from} → ${to}`);
+  if (!allowed) throw new Error(tx(`Tanımsız iş geçişi: ${from} → ${to}`, `Undefined run transition: ${from} → ${to}`));
 }

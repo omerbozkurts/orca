@@ -17,9 +17,9 @@ export function tempDir() {
   return { path: join(dir, 'orca.db'), remove: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-export const start = (dbPath: string, fakeSpeed = 10_000, claude?: AgentAdapter, others?: AgentRunOptions['adapters'], silenceMs?: number) => buildApp({
+export const start = (dbPath: string, fakeSpeed = 10_000, claude?: AgentAdapter, others?: AgentRunOptions['adapters'], silenceMs?: number, modelsOf?: AgentRunOptions['modelsOf']) => buildApp({
   worktrees: join(dirname(dbPath), 'worktrees'), retryDelays: [5, 5], ...(claude && { adapters: { 'claude-code': claude, anthropic: claude, ...others } }),
-  dbPath, samplePath: join(dirname(dbPath), 'ornek-proje'), secrets: memorySecrets(), ports: [PORT], fakeSpeed, ...(silenceMs && { silenceMs }),
+  dbPath, samplePath: join(dirname(dbPath), 'ornek-proje'), secrets: memorySecrets(), ports: [PORT], fakeSpeed, ...(silenceMs && { silenceMs }), ...(modelsOf && { modelsOf }),
 });
 
 export const viewOf = (app: App, projectId = DEMO_PROJECT): RunView =>

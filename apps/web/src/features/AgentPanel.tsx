@@ -1,6 +1,8 @@
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { agentState, type Agent, type Workspace } from '@orca/shared';
+import { agentState, locale, type Agent, type Workspace } from '@orca/shared';
+import { api } from '../api.ts';
 import { Icon } from '../icons.tsx';
 import { useStore } from '../store/workspace.ts';
 import { tokens, tr } from '../tr.ts';
@@ -16,7 +18,7 @@ export function TaskTab({ agent }: { agent: Agent }) {
   const usage = useStore((s) => s.view.usage[agent.id]);
   return (
     <div className="space-y-4">
-      {!task ? <p className="text-soft">{tr.noTask}</p> : (
+      {!task ? <p className="break-words whitespace-pre-wrap text-soft">{text || tr.noTask}</p> : (
         <>
           <div>
             <p className="text-base font-semibold">{task.title}</p>
@@ -36,6 +38,20 @@ export function TaskTab({ agent }: { agent: Agent }) {
   );
 }
 
+/** Görev tanımı, birimi, yapacağı ve yaptığı iş. */
+function Record({ agent }: { agent: Agent }) {
+  const { data, error } = useQuery({ queryKey: ['record', agent.id], queryFn: () => api.record(agent.id), refetchInterval: 3000, retry: false });
+  if (!data) return error && <p className="mt-4 text-danger">{error.message}</p>;
+  return (
+    <section className="mt-5 border-t border-line pt-4">
+      <h3 className="font-semibold">{tr.record}</h3>
+      <p className="mt-1 text-xs text-soft">{tr.recordHint}</p>
+      <pre className="mt-3 break-words whitespace-pre-wrap font-sans">{data.content.replace(/^<!--.*-->\s*/, '')}</pre>
+      <p className="mt-3 text-xs break-all text-soft">{data.path}</p>
+    </section>
+  );
+}
+
 export function ActivityTab({ agent }: { agent: Agent }) {
   const log = useStore((s) => s.view.log);
   const [limit, setLimit] = useState(100);
@@ -46,7 +62,7 @@ export function ActivityTab({ agent }: { agent: Agent }) {
     <ol className="space-y-2">
       {mine.map((l) => (
         <li key={l.id} className="flex gap-3">
-          <time className="text-soft tabular-nums">{new Date(l.ts).toLocaleTimeString('tr-TR')}</time><span>{l.text}</span>
+          <time className="text-soft tabular-nums">{new Date(l.ts).toLocaleTimeString(locale())}</time><span>{l.text}</span>
         </li>
       ))}
       {all.length > limit && <li><button type="button" className="btn py-1" onClick={() => setLimit(limit + 500)}>{tr.older(Math.min(500, all.length - limit))}</button></li>}
@@ -77,7 +93,7 @@ export function AgentPanel({ agent, workspace }: { agent: Agent; workspace: Work
       <Tabs id="ajan" label={tr.agentTabs} items={(Object.keys(tr.tabs) as Tab[]).map((id) => ({ id, label: tr.tabs[id] }))} value={tab} onChange={setTab}
         className="mt-3 flex justify-between border-b border-line px-4" item={(on) => `-mb-px border-b-2 pb-2 ${on ? 'border-accent font-semibold' : 'border-transparent text-soft hover:text-ink'}`} />
       <div {...tabPanel('ajan', tab)} className="p-4">
-        {tab === 'model' ? <ModelPanel agent={agent} agents={agents} /> : tab === 'settings' ? <AgentSettings agent={agent} workspace={workspace} /> : tab === 'task' ? <TaskTab agent={agent} /> : tab === 'activity' ? <ActivityTab agent={agent} /> : <ContextPanel agent={agent} sample={project.sample} />}
+        {tab === 'model' ? <ModelPanel agent={agent} agents={agents} /> : tab === 'settings' ? <AgentSettings agent={agent} workspace={workspace} /> : tab === 'task' ? <><TaskTab agent={agent} /><Record agent={agent} /></> : tab === 'activity' ? <ActivityTab agent={agent} /> : <ContextPanel agent={agent} sample={project.sample} />}
       </div>
     </>
   );

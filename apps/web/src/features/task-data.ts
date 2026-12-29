@@ -19,15 +19,17 @@ export function ordered(tasks: TaskView[], parent: string | null = null, depth =
   return tasks.filter((t) => t.parentId === parent).flatMap((task) => [{ task, depth }, ...ordered(tasks, task.id, depth + 1)]);
 }
 
+/** Şimdiki zaman. İş duraklatılmışken son olayda durur. */
 export function useNow() {
-  const live = useStore((s) => !!s.view.run && !isRunOver(s.view.run.status));
+  const live = useStore((s) => !!s.view.run && s.view.run.status !== 'paused' && !isRunOver(s.view.run.status));
+  const paused = useStore((s) => (s.view.run?.status === 'paused' && s.view.lastTs ? Date.parse(s.view.lastTs) : null));
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!live) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [live]);
-  return now;
+  return paused ?? now;
 }
 
 /** Planın ne kadar gerisinde kaldığı. Tahmin kaba olduğu için küçük sapmalar gösterilmez. */

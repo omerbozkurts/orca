@@ -247,7 +247,7 @@ it('eski veritabanında elle seçilmiş modeller kilitli sayılır', () => {
   openDatabase(path).close();
   const db = new DatabaseSync(path);
   // Altıncı sürümden öncesine döner.
-  db.exec(`DELETE FROM connections WHERE id = 'copilot'; DROP TABLE settings; DROP INDEX events_run; DROP TABLE roles; DROP TABLE templates; ALTER TABLE projects DROP COLUMN auto_team; ALTER TABLE projects DROP COLUMN budget_usd; ALTER TABLE projects DROP COLUMN method; ALTER TABLE projects DROP COLUMN wip_limit; ALTER TABLE runs DROP COLUMN cost_usd;
+  db.exec(`DELETE FROM connections WHERE id = 'copilot'; DROP TABLE settings; DROP INDEX events_run; DROP TABLE roles; DROP TABLE templates; ALTER TABLE projects DROP COLUMN auto_team; ALTER TABLE projects DROP COLUMN budget_usd; ALTER TABLE projects DROP COLUMN method; ALTER TABLE projects DROP COLUMN wip_limit; ALTER TABLE projects DROP COLUMN launch; ALTER TABLE runs DROP COLUMN cost_usd;
     ALTER TABLE agents DROP COLUMN instructions; ALTER TABLE agents DROP COLUMN permission; ALTER TABLE agents DROP COLUMN locked_fields; ALTER TABLE agents DROP COLUMN level;
     INSERT INTO projects (id, name, path) VALUES ('p', 'p', '');`);
   const add = db.prepare(`INSERT INTO agents (id, project_id, name, icon, kind, tier, model, connection_id, context, position, role_id) VALUES (?, 'p', '', '', ?, ?, ?, ?, '{}', 0, ?)`);

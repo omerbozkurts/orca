@@ -33,12 +33,13 @@ function Switch({ on, disabled }: { on: boolean; disabled?: boolean }) {
 
 function ItemRow({ item, onToggle }: { item: ContextItem; onToggle: () => void }) {
   const label = item.locked ? tr.required : !item.enabled ? tr.off : item.uses > 0 ? tr.used : tr.unused;
+  const name = tr.contextNames[item.kind] ?? item.name;
   return (
     <button
-      type="button" role="switch" aria-checked={item.enabled} aria-label={`${item.name}, ${label}`} disabled={item.locked} onClick={onToggle}
+      type="button" role="switch" aria-checked={item.enabled} aria-label={`${name}, ${label}`} disabled={item.locked} onClick={onToggle}
       className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left enabled:hover:bg-raised disabled:opacity-100"
     >
-      <span className={`min-w-0 flex-1 truncate ${item.enabled ? '' : 'text-soft line-through'}`}>{item.name}</span>
+      <span className={`min-w-0 flex-1 truncate ${item.enabled ? '' : 'text-soft line-through'}`}>{name}</span>
       <span className={`text-xs ${label === tr.used ? 'text-deliver' : label === tr.unused ? 'text-revise' : 'text-soft'}`}>{label}</span>
       <span className="w-14 text-right text-xs text-soft tabular-nums">{tokens(item.tokens)}</span>
       <Switch on={item.enabled} disabled={item.locked} />

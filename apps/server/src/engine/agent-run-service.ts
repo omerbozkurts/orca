@@ -3,9 +3,10 @@ import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import {
   canLead, isBlocking, isRunOver, isSubscription, isTaskOver, type Agent, type ApprovalDecision, type ApprovalKind, type CheckResult, type Checks, type Connection, type ConnectionProvider,
-  type Finding, type HandoffKind, MAX_DEPTH, type PlanPreview, type ProjectChecks, type QualityReport, type Role, type RunDiff, type Settings, type Tier, tierModels,
+  type Finding, type HandoffKind, LEVEL_TIER, MAX_DEPTH, type ModelOption, type PlanPreview, type ProjectChecks, type QualityReport, type Role, type RunDiff, type Settings, type Tier, tierModels, tx,
 } from '@orca/shared';
 import { z } from 'zod';
+import { assign, ModelPool, fitting, type Need, type Supply } from '../connections/pool.ts';
 import type { ApiTarget } from '../connections/http.ts';
 import type { QualityState, Repository, RunRow, TaskOutput, TaskPacket, TaskRow } from '../db/repository.ts';
 import { AppError, conflict, notFound } from '../errors.ts';
@@ -15,8 +16,9 @@ import {
   abortMerge, addTaskWorktree, addWorktree, branchOf, checkoutAt, cleanRun, commitAll, conflictMarkers, diff, finishMerge, gitState,
   headOf, manifestKey, mergeInto, mergeRun, modified, removeWorktree, restore, unmergedBranches, untracked,
 } from '../git/git.ts';
+import { agentRecord } from '../org/agent-files.ts';
 import { hire, newAgent } from '../org/demo.ts';
-import { DISCOVERY_ROLES, roles as builtinRoles } from '../org/roles.ts';
+import { builtinRoles, DISCOVERY_ROLES } from '../org/roles.ts';
 import { RANK } from '../org/tiers.ts';
 import { depthOf } from '../org/tree.ts';
 import { failureText, findingText, fixText, qualityPrompt, qualityText, triagePrompt, triageText } from '../prompts/quality.ts';
@@ -24,7 +26,7 @@ import { specialistPrompt, withInstructions } from '../prompts/specialist.ts';
 import {
   againText, buildPrompt, managerPrompt, mergerPrompt, mergeText, orchestratorPrompt, packetText, rescuePrompt, rescueText, reviewerPrompt, reviewText,
 } from '../prompts/team.ts';
-import { QuotaError } from '../providers/quota.ts';
+import { BudgetError, QuotaError } from '../providers/quota.ts';
 import type { AgentAdapter, Purpose } from '../providers/types.ts';
 import { definedCommands, detectChecks, hasTests, runCheck } from '../quality/checks.ts';
 import { reportText } from '../quality/report.ts';
@@ -39,6 +41,8 @@ export interface AgentRunOptions {
   adapters: Partial<Record<ConnectionProvider, AgentAdapter>>;
   worktrees: string;
   targetOf: (connection: Connection) => Promise<ApiTarget | undefined>;
+  /** Bağlantının modelleri. Verilmezse yeni ajan yöneticisinin bağlantısını kullanır ve otomatik geçiş yapılmaz. */
+  modelsOf?: (connection: Connection) => Promise<ModelOption[]>;
   onError: (error: unknown) => void;
   /** Geçici hatadan sonra beklenecek süreler. */
   retryDelays?: number[];
@@ -65,6 +69,8 @@ const MAX_FIX_ROUNDS = 3;
 const ACTIVE = ['analyzing', 'running', 'quality'];
 const IN_PROGRESS = ['running', 'waiting_approval', 'reviewing', 'revision'];
 const REVIEW_ROLES = ['inceleyici', 'test', 'guvenlik'];
+/** Bağlantıların hazır olup olmadığı en çok bu kadar beklenir. */
+const POOL_WAIT = 20_000;
 const NO_CHECKS: Checks = { setup: '', commands: [] };
 
 const CONTINUE = 'Oturum yarıda kesilmişti. Dosyaların şu anki durumuna bak ve görevi kaldığı yerden tamamla.';
@@ -73,17 +79,18 @@ const CONTINUE = 'Oturum yarıda kesilmişti. Dosyaların şu anki durumuna bak 
 function describe(name: string, input: Record<string, unknown>) {
   const file = basename(String(input.file_path ?? ''));
   switch (name) {
-    case 'Write': return `${file} yazılıyor`;
-    case 'Edit': return `${file} düzenleniyor`;
-    case 'Read': return `${file} inceleniyor`;
-    case 'Bash': return /\b(test|vitest|jest|pytest)\b/.test(String(input.command)) ? 'Testler çalıştırılıyor' : `Komut: ${String(input.command).slice(0, 60)}`;
-    case 'Skill': return `${String(input.skill ?? 'Skill')} kullanılıyor`;
-    case 'WebSearch': return `Web'de aranıyor: ${String(input.query ?? '').slice(0, 60)}`;
-    case 'WebFetch': return `Okunuyor: ${URL.parse(String(input.url))?.hostname ?? 'web sayfası'}`;
-    default: return 'Proje inceleniyor';
+    case 'Write': return tx(`${file} yazılıyor`, `Writing ${file}`);
+    case 'Edit': return tx(`${file} düzenleniyor`, `Editing ${file}`);
+    case 'Read': return tx(`${file} inceleniyor`, `Reading ${file}`);
+    case 'Bash': return /\b(test|vitest|jest|pytest)\b/.test(String(input.command)) ? tx('Testler çalıştırılıyor', 'Running tests') : tx(`Komut: ${String(input.command).slice(0, 60)}`, `Command: ${String(input.command).slice(0, 60)}`);
+    case 'Skill': return tx(`${String(input.skill ?? 'Skill')} kullanılıyor`, `Using ${String(input.skill ?? 'Skill')}`);
+    case 'WebSearch': return tx(`Web'de aranıyor: ${String(input.query ?? '').slice(0, 60)}`, `Searching the web: ${String(input.query ?? '').slice(0, 60)}`);
+    case 'WebFetch': return tx(`Okunuyor: ${URL.parse(String(input.url))?.hostname ?? 'web sayfası'}`, `Reading: ${URL.parse(String(input.url))?.hostname ?? 'web page'}`);
+    default: return tx('Proje inceleniyor', 'Looking through the project');
   }
 }
 
+const choiceOf = (n: RunPlan['newAgents'][number]) => (n.connectionId && n.model ? { connectionId: n.connectionId, model: n.model } : undefined);
 const messageOf = (error: unknown) => (error instanceof AppError ? error.message : 'beklenmeyen hata');
 
 /**
@@ -98,6 +105,7 @@ function isBlank(cwd: string) {
 
 export class AgentRunService extends RunBase {
   readonly #options: AgentRunOptions;
+  readonly #pool: ModelPool | null;
   readonly #jobs = new Map<string, Map<string, Job>>();
   readonly #answers = new Map<string, (decision: ApprovalDecision) => void>();
   /** "Bu iş boyunca" izin verilen komutlar. Sunucu kapanınca unutulur. */
@@ -113,14 +121,17 @@ export class AgentRunService extends RunBase {
   constructor(repo: Repository, bus: EventBus, contexts: ContextService, options: AgentRunOptions) {
     super(repo, bus, contexts);
     this.#options = options;
+    const { modelsOf } = options;
+    this.#pool = modelsOf ? new ModelPool((id) => modelsOf(this.repo.connection(id)!)) : null;
   }
 
   recover() {
     for (const run of this.repo.openRuns()) {
       if (run.mode !== 'agent') continue;
+      const until = this.repo.lastEventAt(run.id);
       this.bus.transaction(() => {
         this.#dropPermissions(run);
-        if (ACTIVE.includes(run.status)) this.setStatus(run.id, 'paused');
+        if (ACTIVE.includes(run.status)) this.setStatus(run.id, 'paused', until);
         if (run.status === 'draft') this.setStatus(run.id, 'failed');
       });
     }
@@ -142,13 +153,13 @@ export class AgentRunService extends RunBase {
     const project = this.repo.project(projectId);
     if (!project) throw notFound('Proje');
     const agent = this.repo.agents(projectId).find((a) => (agentId ? a.id === agentId : a.kind === 'orchestrator'));
-    if (!agent || (agentId && agent.kind !== 'specialist')) throw new AppError(400, 'İşi yapacak uzmanı seç');
+    if (!agent || (agentId && agent.kind !== 'specialist')) throw new AppError(400, tx('İşi yapacak uzmanı seç', 'Choose the specialist who will do the work'));
     this.#adapterOf(agent.id);
     return this.#exclusive(projectId, async () => {
-      if (this.repo.openRun(projectId)) throw conflict('Bu projede süren bir iş var');
+      if (this.repo.openRun(projectId)) throw conflict(tx('Bu projede süren bir iş var', 'This project already has a run in progress'));
       const git = await gitState(project.path);
-      if (!git.repo || !git.branch) throw conflict('Proje, en az bir commit’i olan bir git deposu olmalı');
-      if (git.dirty && !allowDirty) throw conflict(`${git.dirty} dosyada commit edilmemiş değişiklik var`);
+      if (!git.repo || !git.branch) throw conflict(tx('Proje, en az bir commit’i olan bir git deposu olmalı', 'The project must be a git repository with at least one commit'));
+      if (git.dirty && !allowDirty) throw conflict(tx(`${git.dirty} dosyada commit edilmemiş değişiklik var`, `There are uncommitted changes in ${git.dirty} ${git.dirty === 1 ? 'file' : 'files'}`));
 
       const id = randomUUID();
       const tree = await addWorktree(project.path, this.#options.worktrees, id);
@@ -171,7 +182,7 @@ export class AgentRunService extends RunBase {
   }
 
   async pause(id: string) {
-    if (!ACTIVE.includes(this.run(id).status)) throw conflict('Yalnızca çalışan iş duraklatılır');
+    if (!ACTIVE.includes(this.run(id).status)) throw conflict(tx('Yalnızca çalışan iş duraklatılır', 'Only a running run can be paused'));
     await this.#halt(id);
     if (ACTIVE.includes(this.run(id).status)) this.setStatus(id, 'paused');
   }
@@ -179,7 +190,7 @@ export class AgentRunService extends RunBase {
   resume(id: string) {
     return this.#exclusive(id, async () => {
       const run = this.run(id);
-      if (run.status !== 'paused' || !run.pausedFrom) throw conflict('İş duraklatılmış değil');
+      if (run.status !== 'paused' || !run.pausedFrom) throw conflict(tx('İş duraklatılmış değil', 'The run is not paused'));
       await this.#halt(id);
       this.#blocked.delete(id);
       this.bus.transaction(() => {
@@ -195,14 +206,14 @@ export class AgentRunService extends RunBase {
   cancel(id: string) {
     return this.#exclusive(id, async () => {
       const run = this.run(id);
-      if (isRunOver(run.status)) throw conflict('İş zaten bitti');
+      if (isRunOver(run.status)) throw conflict(tx('İş zaten bitti', 'The run has already finished'));
       await this.#halt(id);
       const root = this.repo.project(run.projectId)!.path;
       // Yarım iş kaybolmasın diye dallarda bırakılır.
       const trees = new Map([[run.worktree, [] as string[]], ...this.repo.openTasks(id).map((t) => [t.worktree, t.output?.prepared?.artifacts ?? []] as const)]);
       for (const [tree, artifacts] of trees) {
         if (!tree || !existsSync(tree)) continue;
-        await abortMerge(tree).then(() => commitAll(tree, `Yarım kalan iş: ${run.request.slice(0, 60)}`, artifacts)).catch(this.#options.onError);
+        await abortMerge(tree).then(() => commitAll(tree, tx(`Yarım kalan iş: ${run.request.slice(0, 60)}`, `Unfinished work: ${run.request.slice(0, 60)}`), artifacts)).catch(this.#options.onError);
       }
       let kept: string[] | null = null;
       try {
@@ -214,8 +225,8 @@ export class AgentRunService extends RunBase {
         for (const a of this.repo.pendingApprovals(id)) this.#settle(run, a.id, 'rejected');
         for (const t of this.repo.openTasks(id)) this.move(run, t.id, 'cancel');
         this.say(run, 'orchestrator', kept?.length === 0
-          ? 'İş iptal edildi, projen değişmedi.'
-          : `İş iptal edildi, projen değişmedi. Yapılan değişiklikler şu dallarda duruyor: ${kept?.join(', ') ?? `orca/${id.slice(0, 8)}/…`}`);
+          ? tx('İş iptal edildi, projen değişmedi.', 'The run was cancelled, your project did not change.')
+          : tx(`İş iptal edildi, projen değişmedi. Yapılan değişiklikler şu dallarda duruyor: ${kept?.join(', ') ?? `orca/${id.slice(0, 8)}/…`}`, `The run was cancelled, your project did not change. The work done so far is kept in these branches: ${kept?.join(', ') ?? `orca/${id.slice(0, 8)}/…`}`));
         this.setStatus(id, 'cancelled');
       });
       // Dallar okunamadıysa hiçbiri silinmez.
@@ -228,9 +239,9 @@ export class AgentRunService extends RunBase {
     const run = this.run(id);
     const approval = this.repo.pendingApprovals(id).find((a) => a.kind !== 'permission');
     if (!approval?.taskId || this.#busy.has(id) || !(ACTIVE.includes(run.status) || run.status.startsWith('awaiting'))) {
-      throw conflict('Ajan çalışırken mesaj gönderilemez. Önce işi duraklat veya bitmesini bekle.');
+      throw conflict(tx('Ajan çalışırken mesaj gönderilemez. Önce işi duraklat veya bitmesini bekle.', 'You cannot send a message while the agent is working. Pause the run first or wait for it to finish.'));
     }
-    if (approval.kind === 'checks') throw conflict('Önce kontrol komutlarını onayla veya düzenle.');
+    if (approval.kind === 'checks') throw conflict(tx('Önce kontrol komutlarını onayla veya düzenle.', 'Approve or edit the check commands first.'));
     const task = this.repo.task(approval.taskId)!;
     this.bus.transaction(() => {
       this.say(run, 'user', content);
@@ -256,7 +267,7 @@ export class AgentRunService extends RunBase {
   async resolveApproval(approvalId: string, decision: ApprovalDecision, tiers: Record<string, Tier> = {}) {
     const approval = this.repo.approval(approvalId);
     if (!approval) throw notFound('Onay isteği');
-    if (approval.status !== 'pending') throw conflict('Bu istek zaten yanıtlandı');
+    if (approval.status !== 'pending') throw conflict(tx('Bu istek zaten yanıtlandı', 'This request has already been answered'));
     const run = this.run(approval.runId);
     if (approval.kind === 'permission') {
       this.bus.transaction(() => this.#settle(run, approvalId, decision));
@@ -264,7 +275,7 @@ export class AgentRunService extends RunBase {
       return;
     }
     if (approval.kind === 'checks') {
-      if (run.status === 'paused') throw conflict('Önce işi sürdür');
+      if (run.status === 'paused') throw conflict(tx('Önce işi sürdür', 'Resume the run first'));
       this.bus.transaction(() => {
         this.#settle(run, approvalId, decision);
         if (decision === 'rejected') this.#patch(run.id, { skipped: true });
@@ -274,7 +285,7 @@ export class AgentRunService extends RunBase {
       return;
     }
     if (decision === 'rejected') return this.cancel(run.id);
-    if (run.status === 'paused') throw conflict('Önce işi sürdür');
+    if (run.status === 'paused') throw conflict(tx('Önce işi sürdür', 'Resume the run first'));
     const task = this.repo.task(approval.taskId!)!;
     if (approval.kind !== 'final') {
       this.bus.transaction(() => {
@@ -296,7 +307,7 @@ export class AgentRunService extends RunBase {
       this.bus.transaction(() => {
         this.#settle(run, approvalId, decision);
         this.move(run, task.id, 'accept');
-        this.say(run, 'orchestrator', `Değişiklikler "${run.baseBranch}" dalına aktarıldı. Uzak depoya gönderilmedi.`);
+        this.say(run, 'orchestrator', tx(`Değişiklikler "${run.baseBranch}" dalına aktarıldı. Uzak depoya gönderilmedi.`, `The changes were applied to the "${run.baseBranch}" branch. Nothing was pushed to the remote.`));
         this.setStatus(run.id, 'completed');
       });
       await this.#cleanup(run, []);
@@ -339,7 +350,7 @@ export class AgentRunService extends RunBase {
   }
 
   async #exclusive<T>(key: string, work: () => Promise<T>) {
-    if (this.#busy.has(key)) throw conflict('Önceki işlem sürüyor');
+    if (this.#busy.has(key)) throw conflict(tx('Önceki işlem sürüyor', 'The previous action is still running'));
     this.#busy.add(key);
     try {
       return await work();
@@ -366,12 +377,12 @@ export class AgentRunService extends RunBase {
     const agent = this.repo.agent(agentId)!;
     const connection = agent.connectionId ? this.repo.connection(agent.connectionId) : undefined;
     const adapter = connection && this.#options.adapters[connection.provider];
-    if (!adapter) throw conflict(`${agent.name} için bağlantı seçilmemiş. Ajanın panelinden bir model seç`);
+    if (!adapter) throw conflict(tx(`${agent.name} için bağlantı seçilmemiş. Ajanın panelinden bir model seç`, `No connection is chosen for ${agent.name}. Choose a model in the agent’s panel`));
     return { agent, connection, adapter };
   }
 
   #roles(): Role[] {
-    return [...builtinRoles, ...this.repo.customRoles()];
+    return [...builtinRoles(), ...this.repo.customRoles()];
   }
 
   /** Görev alabilir mi? Yöneticinin altında iş yapabilecek biri olmalıdır. */
@@ -501,7 +512,7 @@ export class AgentRunService extends RunBase {
     const roles = this.#roles();
     const hired = new Map<string, string>();
     for (const n of bossesFirst(plan.newAgents).sorted) {
-      const agent = hire(this.repo, run.projectId, roles.find((r) => r.id === n.roleId)!, hired.get(n.managerId) ?? n.managerId, n.level);
+      const agent = hire(this.repo, run.projectId, roles.find((r) => r.id === n.roleId)!, hired.get(n.managerId) ?? n.managerId, n.level, choiceOf(n));
       this.bus.emit('agent.created', { ...this.scope(run), agentId: agent.id }, { name: agent.name });
       hired.set(n.id, agent.id);
     }
@@ -526,7 +537,7 @@ export class AgentRunService extends RunBase {
     const run = this.run(id);
     if (!ACTIVE.includes(run.status)) return;
     this.bus.transaction(() => {
-      this.say(run, 'orchestrator', `İş duraklatıldı, ilerleyebilecek başka ajan kalmadı. ${[...this.#blocked.get(id)?.values() ?? []].join(', ')} kullanan ajanlara başka model seçebilir veya sorun giderilince işi sürdürebilirsin.`);
+      this.say(run, 'orchestrator', tx(`İş duraklatıldı, ilerleyebilecek başka ajan kalmadı. ${[...this.#blocked.get(id)?.values() ?? []].join(', ')} kullanan ajanlara başka model seçebilir veya sorun giderilince işi sürdürebilirsin.`, `The run is paused, no other agent can move forward. Choose another model for the agents using ${[...this.#blocked.get(id)?.values() ?? []].join(', ')}, or resume the run once the problem is solved.`));
       this.setStatus(id, 'paused');
     });
   }
@@ -555,7 +566,7 @@ export class AgentRunService extends RunBase {
           this.move(run, t.id, 'request_revision');
           this.#next(t, buildPrompt(summary));
           this.setStatus(id, 'analyzing');
-          this.say(run, 'orchestrator', 'Araştırma ve mimari hazır. Şimdi bunlara göre yapım planını çıkarıyorum.');
+          this.say(run, 'orchestrator', tx('Araştırma ve mimari hazır. Şimdi bunlara göre yapım planını çıkarıyorum.', 'Research and architecture are ready. Now I am making the build plan from them.'));
         }
         if (t.parentId) this.#handoff(run, t, 'deliver', t.agentId, tasks.find((p) => p.id === t.parentId)!.agentId, summary);
       }
@@ -578,7 +589,7 @@ export class AgentRunService extends RunBase {
       } else if (t.status === 'failed' && parent) {
         this.#launch(run, `karar:${t.id}`, parent.agentId, [], (signal) => this.#rescue(run, t, parent, signal));
       } else if (t.status === 'reviewing' && !parent) {
-        this.#launch(run, t.id, t.agentId, [], () => this.#collect(run, t, run.quality?.round ? 'Düzeltmeler bitti.' : 'Ekip işi tamamladı.', null));
+        this.#launch(run, t.id, t.agentId, [], () => this.#collect(run, t, run.quality?.round ? tx('Düzeltmeler bitti.', 'The fixes are done.') : tx('Ekip işi tamamladı.', 'The team finished the work.'), null));
       } else if (t.status === 'reviewing' && parent && !t.accepted) {
         this.#launch(run, `inceleme:${t.id}`, parent.agentId, [], (signal) => this.#review(run, t, parent, signal));
       } else if (t.status === 'reviewing' && parent) {
@@ -595,7 +606,7 @@ export class AgentRunService extends RunBase {
     if (!next || next === 1) return;
     const mine = top.filter((t) => t.packet.sprint === next);
     if (mine.some((t) => t.status !== 'pending')) return;
-    this.say(run, 'orchestrator', `Sprint ${next - 1} bitti. Sprint ${next} başlıyor: ${mine.map((t) => t.packet.title).join(', ')}.`);
+    this.say(run, 'orchestrator', tx(`Sprint ${next - 1} bitti. Sprint ${next} başlıyor: ${mine.map((t) => t.packet.title).join(', ')}.`, `Sprint ${next - 1} is done. Sprint ${next} is starting: ${mine.map((t) => t.packet.title).join(', ')}.`));
   }
 
   /** Çakışmayı işi bölen yönetici veya kıdemli ajan çözer. Orkestratör kod yazmadığı için onun altında teslim eden çözer. */
@@ -631,9 +642,11 @@ export class AgentRunService extends RunBase {
     const job: Job = { agentId, provider, scope, abort, done: Promise.resolve() };
     jobs.set(key, job);
     job.done = Promise.resolve().then(() => work(abort.signal))
-      .catch((error: unknown) => {
+      .catch(async (error: unknown) => {
         if (abort.signal.aborted) return;
-        if (error instanceof QuotaError && connection) this.#block(run.id, connection, error);
+        if (error instanceof QuotaError && connection) {
+          if (this.#block(run.id, connection, error) && !(error instanceof BudgetError)) await this.#switchOver(run, connection, abort.signal);
+        }
         else this.#fail(run.id, error);
       })
       .finally(() => {
@@ -645,13 +658,81 @@ export class AgentRunService extends RunBase {
       });
   }
 
-  /** Dolan kota yalnızca o bağlantıyı durdurur, diğer bağlantıların ajanları sürer. */
+  /** Dolan kota yalnızca o bağlantıyı durdurur, diğer bağlantıların ajanları sürer. Bu işte ilk kez dolduysa true döner. */
   #block(id: string, connection: Connection, error: QuotaError) {
     const blocked = this.#blocked.get(id) ?? new Map<string, string>();
     this.#blocked.set(id, blocked);
-    if (blocked.has(connection.id)) return;
+    if (blocked.has(connection.id)) return false;
     blocked.set(connection.id, connection.label);
     this.bus.transaction(() => this.say(this.run(id), 'orchestrator', `${connection.label}: ${error.message}.`));
+    return true;
+  }
+
+  /** Bu işte kullanılabilecek hazır bağlantılar. */
+  async #supplies(run: RunRow, signal: AbortSignal): Promise<Supply[]> {
+    if (!this.#pool) return [];
+    const usable = this.repo.connections().filter((c) => this.#options.adapters[c.provider]);
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, POOL_WAIT);
+      const end = () => { clearTimeout(timer); resolve(); };
+      signal.addEventListener('abort', end, { once: true });
+      void this.#pool!.load(usable).then(end, end);
+    });
+    return this.#pool.ready(usable).filter((s) => !this.#blocked.get(run.id)?.has(s.connection.id)).map((s) => ({ ...s, web: !!this.#options.adapters[s.connection.provider]?.web }));
+  }
+
+  /**
+   * Kotası dolan bağlantının ajanlarını yakın seviyede başka bir hazır modele geçirir ve kullanıcıya bildirir. Kullanıcının
+   * kilitlediği model değişmez. Anahtarla ücretlendirilen bağlantı ancak projede zaten kullanılıyorsa veya bütçe varsa seçilir.
+   */
+  async #switchOver(run: RunRow, from: Connection, signal: AbortSignal) {
+    if (!this.#pool || !this.repo.settings().autoSwitch) return;
+    const supplies = await this.#supplies(run, signal);
+    if (signal.aborted) return;
+    this.bus.transaction(() => {
+      const team = this.repo.agents(run.projectId);
+      const used = new Set(team.map((a) => a.connectionId));
+      const capped = this.repo.project(run.projectId)!.budgetUsd !== null;
+      const open = supplies.filter((s) => !s.paid || capped || used.has(s.connection.id));
+      const lines: string[] = [];
+      const locked: string[] = [];
+      for (const agent of team.filter((a) => a.connectionId === from.id)) {
+        if (agent.locked.includes('model')) {
+          locked.push(agent.name);
+          continue;
+        }
+        const next = fitting({ tier: agent.tier, web: DISCOVERY_ROLES.includes(agent.roleId) }, open).sort((a, b) => Number(a.paid) - Number(b.paid) || a.distance - b.distance || Number(a.weaker) - Number(b.weaker))[0];
+        if (!next) continue;
+        const choice = { connectionId: next.connection.id, model: next.model };
+        this.repo.updateAgent({ ...agent, ...choice });
+        this.bus.emit('agent.updated', { ...this.scope(run), agentId: agent.id }, choice);
+        lines.push(`- ${agent.name}: ${next.connection.label}, ${next.model}${next.weaker ? tx(' (bir seviye daha hafif)', ' (one tier lighter)') : ''}`);
+      }
+      if (lines.length) this.say(run, 'orchestrator', tx(`İş durmasın diye ${from.label} kullanan ajanları başka modele geçirdim:\n${lines.join('\n')}\nBeğenmezsen ajanın Model sekmesinden değiştirebilirsin.`, `To keep the run going, I moved the agents using ${from.label} to another model:\n${lines.join('\n')}\nYou can change this in the agent’s Model tab.`));
+      if (locked.length) this.say(run, 'orchestrator', tx(`Modelini sen seçtiğin için değiştirmediklerim: ${locked.join(', ')}. Bu ajanlar ${from.label} açılana veya sen başka model seçene kadar bekler.`, `I left these unchanged because you chose their model: ${locked.join(', ')}. They wait until ${from.label} is available again or you choose another model.`));
+    });
+  }
+
+  /** Önerilen ajanların bağlantısı ve modeli plana yazılır ki onaylanan ile kurulan ekip aynı olsun. */
+  #staff(run: RunRow, plan: RunPlan, supplies: Supply[]): RunPlan {
+    const chosen = assign(plan.newAgents.map((n) => this.#needOf(n)), supplies, this.repo.agents(run.projectId));
+    return { ...plan, newAgents: plan.newAgents.map(({ connectionId: _, model: __, ...n }) => ({ ...n, ...chosen.get(n.id) })) };
+  }
+
+  #needOf(n: RunPlan['newAgents'][number]): Need {
+    const role = this.#roles().find((r) => r.id === n.roleId)!;
+    return { id: n.id, tier: n.level ? LEVEL_TIER[n.level] : role.tier, reviewer: REVIEW_ROLES.includes(role.id) || role.permission === 'reviewer', web: DISCOVERY_ROLES.includes(role.id), connectionId: n.connectionId };
+  }
+
+  #connectionProblem(plan: RunPlan, supplies: Supply[]) {
+    if (!supplies.length) return null;
+    for (const n of plan.newAgents) {
+      if (!n.connectionId) continue;
+      const need = this.#needOf(n);
+      const fit = fitting(need, supplies).map((o) => o.connection.id);
+      if (!fit.includes(n.connectionId)) return `${n.id} için ${n.connectionId} bağlantısı kullanılamaz, ${need.tier} seviyesine uygun modeli yok. Kullanılabilecekler: ${fit.join(', ') || 'yok, connectionId alanını boş bırak'}`;
+    }
+    return null;
   }
 
   /** Hata işi öldürmez: neden gösterilir, kullanıcı sürdürebilir veya iptal edebilir. */
@@ -666,7 +747,7 @@ export class AgentRunService extends RunBase {
     for (const j of this.#jobs.get(id)?.values() ?? []) j.abort.abort();
     this.bus.transaction(() => {
       this.#dropPermissions(run);
-      this.say(run, 'orchestrator', `İş durdu: ${reason.replace(/\.$/, '')}. Sürdürebilir veya iptal edebilirsin.`);
+      this.say(run, 'orchestrator', tx(`İş durdu: ${reason.replace(/\.$/, '')}. Sürdürebilir veya iptal edebilirsin.`, `The run stopped: ${reason.replace(/\.$/, '')}. You can resume or cancel it.`));
       this.setStatus(id, 'paused');
     });
   }
@@ -689,7 +770,7 @@ export class AgentRunService extends RunBase {
   }
 
   #again(run: RunRow, task: TaskRow, note: string | null, rescues: number) {
-    const prompt = againText(task, this.#inputs(task), task.output?.failure ?? 'bilinmeyen hata', note);
+    const prompt = againText(task, this.#inputs(task), task.output?.failure ?? tx('bilinmeyen hata', 'unknown error'), note);
     this.repo.forgetProviderRefs(task.id);
     this.repo.updateTask(task.id, { output: { summary: '', ...task.output, rescues } });
     this.move(run, task.id, 'retry');
@@ -710,10 +791,9 @@ export class AgentRunService extends RunBase {
     const boss = this.repo.agent(parent.agentId)!;
     const agent = this.repo.agent(task.agentId)!;
     const tries = task.output?.rescues ?? 0;
-    const error = (task.output?.failure ?? 'bilinmeyen hata').replace(/\.$/, '');
-    const failed = `"${task.packet.title}" başarısız oldu (${error})`;
-    const change = `${agent.name} için başka model seçip`;
-    if (tries >= MAX_RESCUES) return this.#stop(run.id, `${failed}, ${tries} yeniden deneme de yetmedi. ${change} yeniden deneyebilirsin`);
+    const error = (task.output?.failure ?? tx('bilinmeyen hata', 'unknown error')).replace(/\.$/, '');
+    const failed = tx(`"${task.packet.title}" başarısız oldu (${error})`, `"${task.packet.title}" failed (${error})`);
+    if (tries >= MAX_RESCUES) return this.#stop(run.id, tx(`${failed}, ${tries} yeniden deneme de yetmedi. ${agent.name} için başka model seçip yeniden deneyebilirsin`, `${failed}, and ${tries} ${tries === 1 ? 'retry was' : 'retries were'} not enough. You can choose another model for ${agent.name} and try again`));
 
     const team = this.repo.agents(run.projectId);
     const reports = boss.kind === 'orchestrator' ? team.filter((a) => a.kind !== 'orchestrator' && this.#usable(team, a)) : this.#reports(team, boss);
@@ -722,7 +802,7 @@ export class AgentRunService extends RunBase {
     const stronger = this.#stronger(agent, task);
     const room = MAX_TASKS - this.repo.tasks(run.id).length;
     const cwd = await this.#worktree(run, task, parent);
-    const decision = await this.#during(run, boss.id, `${task.packet.title} neden başarısız oldu, bakılıyor`, () => this.#decide({
+    const decision = await this.#during(run, boss.id, tx(`${task.packet.title} neden başarısız oldu, bakılıyor`, `Looking into why ${task.packet.title} failed`), () => this.#decide({
       run, task: parent, agentId: boss.id, purpose: 'rescue', access: 'read', cwd, signal, resumeRef: undefined,
       system: rescuePrompt(boss, { stronger: stronger?.model ?? null, workers }), prompt: rescueText(task, agent.name, error, tries),
     }, Rescue, (r) => {
@@ -745,12 +825,12 @@ export class AgentRunService extends RunBase {
           this.bus.emit('task.updated', { ...this.scope(run), agentId: t.agentId, taskId: t.id }, { dependsOn });
         }
         this.#replan(run);
-        return say(`görev ${parts.length} parçaya bölündü. ${decision.note}`);
+        return say(tx(`görev ${parts.length} parçaya bölündü. ${decision.note}`, `the task was split into ${parts.length} parts. ${decision.note}`));
       }
       const raised = decision.action === 'stronger' ? stronger! : null;
       if (raised) this.repo.updateTask(task.id, { packet: { ...task.packet, raised: raised.tier } });
       this.#again(run, this.repo.task(task.id)!, decision.note, tries + 1);
-      say(raised ? `görev ${raised.model} modeliyle yeniden denenecek. ${decision.note}` : `görev yeniden denenecek. ${decision.note}`);
+      say(raised ? tx(`görev ${raised.model} modeliyle yeniden denenecek. ${decision.note}`, `the task will be retried with ${raised.model}. ${decision.note}`) : tx(`görev yeniden denenecek. ${decision.note}`, `the task will be retried. ${decision.note}`));
     });
   }
 
@@ -788,7 +868,7 @@ export class AgentRunService extends RunBase {
     const moved = !!saved && from !== agent.connectionId;
     if (moved && before.prompt) {
       const plan = before.output?.plan ? `\n\nÖnceki planın: ${JSON.stringify(before.output.plan)}` : '';
-      prompt = `${packetText(before, inputs)}${plan}\n\nBu görevi başka bir model yarıda bıraktı. Dosyaların şu anki durumuna bak.\n\n${before.prompt}`;
+      prompt = `${packetText(before, inputs)}${plan}\n\nBu görevi başka bir model yarıda bıraktı. Dosyaların şu anki durumuna bak.\n\nDevraldığın rolün kaydı:\n${agentRecord(this.repo, agent.id).slice(0, 8000)}\n\n${before.prompt}`;
     }
     this.bus.transaction(() => {
       if (before.status !== 'running') this.move(run, before.id, 'start');
@@ -819,7 +899,7 @@ export class AgentRunService extends RunBase {
         this.repo.updateTask(task.id, { prompt: null, interrupted: false, output: { ...output, ...(task.output?.prepared && { prepared: task.output.prepared }) } });
         this.move(run, task.id, 'deliver');
       });
-      return this.#collect(run, task, output.summary || 'Ajan özet yazmadan bitirdi.', agent.id);
+      return this.#collect(run, task, output.summary || tx('Ajan özet yazmadan bitirdi.', 'The agent finished without writing a summary.'), agent.id);
     }
     this.bus.transaction(() => {
       this.repo.updateTask(task.id, { prompt: null, interrupted: false, accepted: own || !!task.packet.fix, output: { ...task.output, failure: undefined, ask: undefined, ...output } });
@@ -840,12 +920,12 @@ export class AgentRunService extends RunBase {
     const before = old?.before ?? await untracked(cwd);
     const dirty = new Set(await modified(cwd));
     save({ before, artifacts: old?.artifacts ?? [], done: false });
-    this.bus.emit('session.activity', { ...this.scope(run), agentId, taskId: id }, { text: 'Çalışma kopyası hazırlanıyor' });
+    this.bus.emit('session.activity', { ...this.scope(run), agentId, taskId: id }, { text: tx('Çalışma kopyası hazırlanıyor', 'Preparing the working copy') });
     let done = false;
     try {
       const r = await runCheck(checks.setup, cwd, signal, this.#options.checkTimeout);
       done = true;
-      return r.exitCode === 0 ? null : r.output.slice(-1500) || 'Komut çıktı vermedi.';
+      return r.exitCode === 0 ? null : r.output.slice(-1500) || tx('Komut çıktı vermedi.', 'The command gave no output.');
     } finally {
       await restore(cwd, (await modified(cwd)).filter((p) => !dirty.has(p)));
       save({ before, artifacts: (await untracked(cwd)).filter((p) => !before.includes(p)), done });
@@ -865,7 +945,7 @@ export class AgentRunService extends RunBase {
       const reports = this.#reports(team, agent);
       // Kıdemli ajan zor parçayı kendine ayırabilir.
       const workers = agent.kind === 'specialist' ? [...reports, agent] : reports;
-      if (!reports.length) throw conflict(`${agent.name} altında iş yapabilecek ajan yok`);
+      if (!reports.length) throw conflict(tx(`${agent.name} altında iş yapabilecek ajan yok`, `No agent under ${agent.name} can do the work`));
       const plan = await this.#decide({ ...planning, system: managerPrompt(agent, reports) }, ManagerPlan,
         (p) => (p.tasks.length ? planProblem(p, workers, [], room) : 'En az bir görev gerekli'));
       if (signal.aborted) return;
@@ -881,10 +961,13 @@ export class AgentRunService extends RunBase {
     const roles = this.#roles();
     const discovered = !!task.output?.discovered;
     const { method, wipLimit } = this.repo.project(run.projectId)!;
-    const plan = await this.#decide({ ...planning, system: orchestratorPrompt(team, usable, roles, { blank: !discovered && isBlank(call.cwd), method, wipLimit }) }, RunPlan, (p) => {
+    const supplies = await this.#supplies(run, signal);
+    if (signal.aborted) return;
+    const decided = await this.#decide({ ...planning, system: orchestratorPrompt(team, usable, roles, { blank: !discovered && isBlank(call.cwd), method, wipLimit, supplies }) }, RunPlan, (p) => {
       if (p.stage === 'discovery' && discovered) return 'Keşif bitti, şimdi stage build olmalı';
-      return planProblem(p, usable, managers, room, roles) ?? (method === 'scrum' && p.stage !== 'discovery' ? sprintProblem(p.tasks) : null) ?? this.#unreviewed(p, team);
+      return planProblem(p, usable, managers, room, roles) ?? (method === 'scrum' && p.stage !== 'discovery' ? sprintProblem(p.tasks) : null) ?? this.#unreviewed(p, team) ?? this.#connectionProblem(p, supplies);
     });
+    const plan = this.#staff(run, decided, supplies);
     if (signal.aborted) return;
     if (!plan.questions.length && !plan.tasks.length) {
       this.bus.transaction(() => {
@@ -899,12 +982,12 @@ export class AgentRunService extends RunBase {
       this.repo.updateTask(task.id, { prompt: null, interrupted: false, output: { summary: plan.summary, plan: ready, discovered } });
       if (plan.questions.length) {
         this.say(run, 'orchestrator', plan.questions.join('\n'));
-        this.#request(run, task, 'clarification', 'Bir noktayı netleştirelim', plan.questions.join('\n'));
+        this.#request(run, task, 'clarification', tx('Bir noktayı netleştirelim', 'Let’s clear something up'), plan.questions.join('\n'));
         return;
       }
       this.say(run, 'orchestrator', plan.summary);
       this.setStatus(run.id, 'awaiting_plan_approval');
-      this.#request(run, task, 'plan', plan.stage === 'discovery' ? 'Önce araştırma ve mimari' : 'Plan hazır', ...this.#preview(run, ready));
+      this.#request(run, task, 'plan', plan.stage === 'discovery' ? tx('Önce araştırma ve mimari', 'Research and architecture first') : tx('Plan hazır', 'The plan is ready'), ...this.#preview(run, ready));
     });
   }
 
@@ -923,10 +1006,11 @@ export class AgentRunService extends RunBase {
     const newAgents = bossesFirst(plan.newAgents).sorted.map((n) => {
       const role = roles.find((r) => r.id === n.roleId)!;
       const manager = added.get(n.managerId) ?? team.find((a) => a.id === n.managerId)!;
-      const agent = newAgent(this.repo, run.projectId, role, team, manager, n.level);
+      const agent = newAgent(this.repo, run.projectId, role, team, manager, n.level, choiceOf(n));
       team.push(agent);
       added.set(n.id, agent);
-      return { id: n.id, reason: n.reason, managerId: n.managerId, managerName: manager.name, icon: role.icon, agent, name: agent.name, model: agent.model };
+      return { id: n.id, reason: n.reason, managerId: n.managerId, managerName: manager.name, icon: role.icon, agent, name: agent.name, model: agent.model,
+        ...(n.model && { connectionId: agent.connectionId!, connection: this.repo.connection(agent.connectionId!)!.label }) };
     });
     const scrum = this.repo.project(run.projectId)!.method === 'scrum';
     const number = new Map(plan.tasks.map((t, i) => [t.id, i + 1]));
@@ -939,13 +1023,13 @@ export class AgentRunService extends RunBase {
       };
     });
     const text = [
-      ...tasks.map((t, i) => `${i + 1}. ${scrum && t.sprint ? `[Sprint ${t.sprint}] ` : ''}${t.agentName}: ${t.title}${t.after.length ? ` (${t.after.join(', ')} bitince)` : ''}`),
-      ...newAgents.map((n) => `Ekibe eklenecek: ${n.name}, ${n.managerName} altında. ${n.reason}`),
+      ...tasks.map((t, i) => `${i + 1}. ${scrum && t.sprint ? `[Sprint ${t.sprint}] ` : ''}${t.agentName}: ${t.title}${t.after.length ? tx(` (${t.after.join(', ')} bitince)`, ` (after ${t.after.join(', ')})`) : ''}`),
+      ...newAgents.map((n) => tx(`Ekibe eklenecek: ${n.name}, ${n.managerName} altında${n.connection ? `, ${n.connection} ile` : ''}. ${n.reason}`, `Joining the team: ${n.name}, under ${n.managerName}${n.connection ? `, with ${n.connection}` : ''}. ${n.reason}`)),
     ].join('\n');
     const past = this.repo.tokensPerTask();
     const at = (q: number) => Math.round(past[Math.round((past.length - 1) * q)]! * (tasks.length + 1) / 1000) * 1000;
     const estimate = past.length >= 3 ? { low: at(0.25), high: at(0.75), runs: past.length } : undefined;
-    return [text, { stage: plan.stage ?? 'build', ...(estimate && { estimate }), tasks, newAgents: newAgents.map(({ id, name, icon, managerId, managerName, reason, model }) => ({ id, name, icon, managerId, managerName, reason, model })) }];
+    return [text, { stage: plan.stage ?? 'build', ...(estimate && { estimate }), tasks, newAgents: newAgents.map(({ agent: _, ...n }) => n) }];
   }
 
   /** İnceleme ve birleştirme, yöneticinin kendi görevi dışında yaptığı işlerdir. */
@@ -962,7 +1046,7 @@ export class AgentRunService extends RunBase {
   async #review(run: RunRow, task: TaskRow, parent: TaskRow, signal: AbortSignal) {
     const reviewer = this.repo.agent(parent.agentId)!;
     const cwd = await this.#worktree(run, task, parent);
-    const review = await this.#during(run, reviewer.id, `${task.packet.title} inceleniyor`, () => this.#decide({
+    const review = await this.#during(run, reviewer.id, tx(`${task.packet.title} inceleniyor`, `Reviewing ${task.packet.title}`), () => this.#decide({
       run, task: parent, agentId: reviewer.id, purpose: 'review', access: 'read', cwd, signal, resumeRef: undefined,
       system: reviewerPrompt(reviewer), prompt: reviewText(task, task.output!.baseCommit!),
     }, Review, (r) => (r.verdict === 'revise' && !r.feedback.trim() ? 'Düzeltme isteğinde feedback boş olamaz' : null)));
@@ -971,7 +1055,7 @@ export class AgentRunService extends RunBase {
       if (review.verdict === 'accept') return this.repo.updateTask(task.id, { accepted: true });
       if (review.verdict === 'escalate' || task.revisions >= MAX_REVISIONS) {
         this.#request(run, task, 'escalation',
-          review.verdict === 'escalate' ? `${reviewer.name} kararını bekliyor` : `${task.packet.title}: ${MAX_REVISIONS} düzeltme yetmedi`, review.feedback);
+          review.verdict === 'escalate' ? tx(`${reviewer.name} kararını bekliyor`, `${reviewer.name} needs your decision`) : tx(`${task.packet.title}: ${MAX_REVISIONS} düzeltme yetmedi`, `${task.packet.title}: ${MAX_REVISIONS} revisions were not enough`), review.feedback);
         return;
       }
       this.move(run, task.id, 'request_revision');
@@ -984,10 +1068,10 @@ export class AgentRunService extends RunBase {
   async #merge(run: RunRow, task: TaskRow, parent: TaskRow, signal: AbortSignal) {
     const agent = this.repo.agent(this.#mergerOf(task, parent))!;
     const cwd = realpathSync.native(await this.#worktree(run, parent, parent.parentId ? this.repo.task(parent.parentId) : undefined));
-    const files = await this.#inOrder(() => mergeInto(cwd, this.#branch(run, task), `Birleştirme: ${task.packet.title.slice(0, 60)}`));
+    const files = await this.#inOrder(() => mergeInto(cwd, this.#branch(run, task), tx(`Birleştirme: ${task.packet.title.slice(0, 60)}`, `Merge: ${task.packet.title.slice(0, 60)}`)));
     if (files.length) {
       const others = this.repo.tasks(run.id).filter((t) => t.parentId === parent.id && t.status === 'done');
-      await this.#during(run, agent.id, `Çakışma çözülüyor: ${files.map((f) => basename(f)).join(', ')}`, async () => {
+      await this.#during(run, agent.id, tx(`Çakışma çözülüyor: ${files.map((f) => basename(f)).join(', ')}`, `Resolving conflict: ${files.map((f) => basename(f)).join(', ')}`), async () => {
         let left = files;
         for (let i = 0; left.length && i < 2; i++) {
           await this.#ask({
@@ -996,14 +1080,14 @@ export class AgentRunService extends RunBase {
           });
           left = await conflictMarkers(cwd, files);
         }
-        if (left.length) throw conflict(`${agent.name} çakışmayı çözemedi: ${left.join(', ')}`);
+        if (left.length) throw conflict(tx(`${agent.name} çakışmayı çözemedi: ${left.join(', ')}`, `${agent.name} could not resolve the conflict: ${left.join(', ')}`));
       });
     }
     await this.#inOrder(() => finishMerge(cwd));
     if (signal.aborted) return;
     this.bus.transaction(() => {
       this.move(run, task.id, 'accept');
-      if (!parent.parentId) this.say(run, 'orchestrator', task.output?.summary || `${task.packet.title} tamamlandı.`, task.agentId);
+      if (!parent.parentId) this.say(run, 'orchestrator', task.output?.summary || tx(`${task.packet.title} tamamlandı.`, `${task.packet.title} is done.`), task.agentId);
     });
     if (task.worktree) {
       const path = join(this.#options.worktrees, `${run.id.slice(0, 8)}-${task.id.split(':').at(-1)}`);
@@ -1092,7 +1176,7 @@ export class AgentRunService extends RunBase {
         if (this.repo.checks(run.projectId)) return;
         this.bus.transaction(() => {
           this.#patch(run.id, { proposal });
-          this.#request(run, root, 'checks', 'İş bu komutlarla denetlensin mi?', [proposal.setup, ...proposal.commands.map((c) => c.command)].filter(Boolean).join('\n'));
+          this.#request(run, root, 'checks', tx('İş bu komutlarla denetlensin mi?', 'Check the work with these commands?'), [proposal.setup, ...proposal.commands.map((c) => c.command)].filter(Boolean).join('\n'));
         });
         return;
       }
@@ -1138,13 +1222,13 @@ export class AgentRunService extends RunBase {
       return { cwd, setup };
     };
     const results: CheckResult[] = [];
-    await this.#during(run, this.#lead(run).id, 'Kontroller hazırlanıyor', async () => {
+    await this.#during(run, this.#lead(run).id, tx('Kontroller hazırlanıyor', 'Preparing the checks'), async () => {
       const { cwd, setup } = await open(q.commit);
       const defined = await definedCommands(cwd);
-      if (setup && setup.exitCode !== 0) results.push({ name: 'Hazırlık', command: checks.setup, status: 'failed', ...setup });
+      if (setup && setup.exitCode !== 0) results.push({ name: tx('Hazırlık', 'Setup'), command: checks.setup, status: 'failed', ...setup });
       else {
         for (const c of checks.commands) {
-          this.bus.emit('session.activity', { ...this.scope(run), agentId: this.#lead(run).id }, { text: `${c.name} çalıştırılıyor` });
+          this.bus.emit('session.activity', { ...this.scope(run), agentId: this.#lead(run).id }, { text: tx(`${c.name} çalıştırılıyor`, `Running ${c.name}`) });
           const r = await execute(c.command, cwd);
           results.push({ ...c, status: r.exitCode === 0 ? 'passed' : 'failed', ...r });
         }
@@ -1152,7 +1236,7 @@ export class AgentRunService extends RunBase {
       const baseline = { ...q.baseline };
       const unknown = results.filter((r) => r.status === 'failed' && baseline[r.command] === undefined);
       if (unknown.length) {
-        this.bus.emit('session.activity', { ...this.scope(run), agentId: this.#lead(run).id }, { text: 'Hata işten önce de var mıydı, bakılıyor' });
+        this.bus.emit('session.activity', { ...this.scope(run), agentId: this.#lead(run).id }, { text: tx('Hata işten önce de var mıydı, bakılıyor', 'Checking whether the error existed before the run') });
         const base = await open(run.baseCommit!);
         const before = await definedCommands(base.cwd);
         for (const r of unknown) {
@@ -1173,7 +1257,7 @@ export class AgentRunService extends RunBase {
     const lead = this.#lead(run);
     const owners = this.#owners(run);
     const failed = run.quality!.checks.filter((c) => c.status === 'failed');
-    const { fixes } = await this.#during(run, lead.id, 'Hatanın kaynağı aranıyor', () => this.#decide({
+    const { fixes } = await this.#during(run, lead.id, tx('Hatanın kaynağı aranıyor', 'Looking for the source of the error'), () => this.#decide({
       run, task: root, agentId: lead.id, purpose: 'triage', access: 'read', cwd: run.worktree!, signal, resumeRef: undefined,
       system: triagePrompt(lead), prompt: triageText(owners, this.#names(run), failed, run.baseCommit!),
     }, Triage, (t) => ownerProblem(t.fixes, this.#keys(owners))));
@@ -1193,8 +1277,8 @@ export class AgentRunService extends RunBase {
     const lead = this.#lead(run).id;
     const owners = this.#owners(run);
     const q = run.quality!;
-    this.#handoff(run, root, 'assign', lead, reviewerId, 'Birleşen işin bütününü denetle.', 'Kalite denetimi');
-    const { findings } = await this.#during(run, reviewerId, 'İşin bütünü denetleniyor', () => this.#decide({
+    this.#handoff(run, root, 'assign', lead, reviewerId, tx('Birleşen işin bütününü denetle.', 'Review the merged work as a whole.'), tx('Kalite denetimi', 'Quality review'));
+    const { findings } = await this.#during(run, reviewerId, tx('İşin bütünü denetleniyor', 'Reviewing the work as a whole'), () => this.#decide({
       run, task: root, agentId: reviewerId, purpose: 'quality', access: 'read', cwd: run.worktree!, signal, resumeRef: undefined,
       system: qualityPrompt(reviewer),
       prompt: qualityText({
@@ -1208,7 +1292,7 @@ export class AgentRunService extends RunBase {
       const mine: Finding[] = findings.map((f) => ({ ...f, taskId: this.taskId(run, f.taskId) }));
       const all = { ...reviews, [reviewerId]: mine };
       this.#patch(run.id, { reviews: all });
-      this.#handoff(run, root, 'deliver', reviewerId, lead, mine.length ? mine.map(findingText).join('\n') : 'Sorun bulunmadı.', 'Kalite denetimi');
+      this.#handoff(run, root, 'deliver', reviewerId, lead, mine.length ? mine.map(findingText).join('\n') : tx('Sorun bulunmadı.', 'No issues found.'), tx('Kalite denetimi', 'Quality review'));
       if (reviewers.every((id) => all[id])) this.#conclude(run, root);
     });
   }
@@ -1244,7 +1328,7 @@ export class AgentRunService extends RunBase {
   #fix(run: RunRow, root: TaskRow, problems: { taskId: string; text: string }[], from: string, outputs: string[] = []) {
     const { round } = this.run(run.id).quality!;
     if (round >= MAX_FIX_ROUNDS) {
-      this.#request(run, root, 'escalation', `${MAX_FIX_ROUNDS} düzeltme turu yetmedi`, problems.map((p) => `- ${p.text.slice(0, 500)}`).join('\n'));
+      this.#request(run, root, 'escalation', tx(`${MAX_FIX_ROUNDS} düzeltme turu yetmedi`, `${MAX_FIX_ROUNDS} rounds of fixes were not enough`), problems.map((p) => `- ${p.text.slice(0, 500)}`).join('\n'));
       return;
     }
     this.#patch(run.id, { round: round + 1 });
@@ -1265,7 +1349,7 @@ export class AgentRunService extends RunBase {
       else {
         const { title, goal: first, context, fileScope, ...packet } = owner.packet;
         const id = this.#addTask(run, `t${this.repo.tasks(run.id).length}`, owner.agentId, root.id, {
-          ...packet, title: `Düzeltme: ${title}`, goal, context: `Asıl görev: ${title}. ${first}`, fileScope: [], dependsOn: [], fix: from,
+          ...packet, title: tx(`Düzeltme: ${title}`, `Fix: ${title}`), goal, context: `Asıl görev: ${title}. ${first}`, fileScope: [], dependsOn: [], fix: from,
         });
         task = this.repo.task(id)!;
       }
@@ -1285,8 +1369,8 @@ export class AgentRunService extends RunBase {
     const removed = files.reduce((n, f) => n + f.removed, 0);
     this.bus.transaction(() => {
       this.setStatus(run.id, 'awaiting_final_approval');
-      this.#request(run, task, 'final', 'Değişiklikler projeye aktarılsın mı?',
-        `${files.length} dosya, ${added} satır eklendi, ${removed} satır silindi.\n${reportText(run.quality!.report)}`);
+      this.#request(run, task, 'final', tx('Değişiklikler projeye aktarılsın mı?', 'Apply the changes to the project?'),
+        tx(`${files.length} dosya, ${added} satır eklendi, ${removed} satır silindi.\n${reportText(run.quality!.report)}`, `${files.length} ${files.length === 1 ? 'file' : 'files'}, ${added} lines added, ${removed} lines removed.\n${reportText(run.quality!.report)}`));
     });
   }
 
@@ -1301,7 +1385,7 @@ export class AgentRunService extends RunBase {
       prompt = `Verdiğin karar geçersiz: ${problem}\nDüzeltip kararı yeniden ver.`;
       resumeRef = ref;
     }
-    throw conflict(`${this.repo.agent(call.agentId)!.name} geçerli bir karar üretemedi`);
+    throw conflict(tx(`${this.repo.agent(call.agentId)!.name} geçerli bir karar üretemedi`, `${this.repo.agent(call.agentId)!.name} could not produce a valid decision`));
   }
 
   /** Geçici sağlayıcı hatasında bekleyip aynı oturumu sürdürür. */
@@ -1328,8 +1412,8 @@ export class AgentRunService extends RunBase {
     const limit = paid ? this.repo.project(run.projectId)!.budgetUsd : null;
     if (limit !== null) {
       // Claude ücretini kendisi bildirir.
-      if (!price && connection.provider !== 'anthropic') throw new QuotaError(`iş bütçesi açıkken ${model} için fiyat gerekli, Bağlantılar ekranından gir`);
-      if (this.repo.runCost(run.id) >= limit) throw new QuotaError(`iş bütçesi (${limit} $) doldu`);
+      if (!price && connection.provider !== 'anthropic') throw new BudgetError(tx(`iş bütçesi açıkken ${model} için fiyat gerekli, Bağlantılar ekranından gir`, `a price is needed for ${model} while the run budget is on, enter it in Connections`));
+      if (this.repo.runCost(run.id) >= limit) throw new BudgetError(tx(`iş bütçesi (${limit} $) doldu`, `the run budget ($${limit}) is used up`));
     }
     const left = () => (limit === null ? undefined : limit - this.repo.runCost(run.id));
     const add = (input: number, output: number, reported: number | undefined) => {
@@ -1337,7 +1421,7 @@ export class AgentRunService extends RunBase {
       if (!usd) return usd;
       const before = this.repo.runCost(run.id);
       this.repo.addCost(run.id, usd);
-      if (limit !== null && before < limit * 0.8 && before + usd >= limit * 0.8) this.say(run, 'orchestrator', `İş bütçesinin %80'i kullanıldı (tahmini ${(before + usd).toFixed(2)} / ${limit} $).`);
+      if (limit !== null && before < limit * 0.8 && before + usd >= limit * 0.8) this.say(run, 'orchestrator', tx(`İş bütçesinin %80'i kullanıldı (tahmini ${(before + usd).toFixed(2)} / ${limit} $).`, `80% of the run budget is used (estimated $${(before + usd).toFixed(2)} / $${limit}).`));
       return usd;
     };
     return { left, add, limit };
@@ -1392,7 +1476,7 @@ export class AgentRunService extends RunBase {
           case 'tool': {
             if (e.name === 'StructuredOutput') break;
             // Araç çalışmadan durulur, sürdürülünce konuşma aynı yerden devam eder.
-            if ((budget.left() ?? 1) <= 0) throw new QuotaError(`iş bütçesi (${budget.limit} $) doldu`);
+            if ((budget.left() ?? 1) <= 0) throw new BudgetError(tx(`iş bütçesi (${budget.limit} $) doldu`, `the run budget ($${budget.limit}) is used up`));
             this.bus.emit('session.activity', target, { text: describe(e.name, e.input) });
             if (e.name === 'Skill') used.add(`skill:${String(e.input.skill)}`);
             const path = pathOf(e.input);
@@ -1416,6 +1500,6 @@ export class AgentRunService extends RunBase {
     } finally {
       clearTimeout(silence);
     }
-    throw new Error('Oturum sonuç vermeden bitti');
+    throw new Error(tx('Oturum sonuç vermeden bitti', 'The session ended without a result'));
   }
 }

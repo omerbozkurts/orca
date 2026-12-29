@@ -1,4 +1,4 @@
-import type { Agent, CheckResult, Finding } from '@orca/shared';
+import { type Agent, type CheckResult, type Finding, tx } from '@orca/shared';
 import type { TaskRow } from '../db/repository.ts';
 
 const COMMON = `- Yalnızca okuyabilirsin, dosya değiştiremezsin ve test çalıştıramazsın. Kontrolleri Orca çalıştırır, sonuçları aşağıdadır.
@@ -72,4 +72,4 @@ ${problems.map((p) => `- ${p}`).join('\n')}
 
 Nedenini bulup düzelt. Testi, lint kuralını veya kontrolü kapatarak ya da gevşeterek geçme. Düzeltmeden sonra Orca aynı denetimi yeniden yapar.`;
 
-export const failureText = (c: CheckResult) => `${c.name} başarısız (${c.command}):\n${c.output.slice(-1500) || `Çıkış kodu ${c.exitCode ?? 'yok'}`}`;
+export const failureText = (c: CheckResult) => tx(`${c.name} başarısız (${c.command}):\n${c.output.slice(-1500) || `Çıkış kodu ${c.exitCode ?? 'yok'}`}`, `${c.name} failed (${c.command}):\n${c.output.slice(-1500) || `Exit code ${c.exitCode ?? 'none'}`}`);

@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CopilotClient, RuntimeConnection, type CreateSessionOptions } from '@microsoft/copilot-sdk';
-import type { ModelOption } from '@orca/shared';
+import { type ModelOption, tx } from '@orca/shared';
 import { subscriptionEnv } from '../../connections/cli.ts';
 import { AppError } from '../../errors.ts';
 
@@ -48,20 +48,20 @@ export const saveAccount = (runtime: CopilotRuntime, accountId: string) => write
 export async function copilotAccount(runtime: CopilotRuntime, client: CopilotClient): Promise<string | undefined> {
   const chosen = await readFile(choice(runtime), 'utf8').catch(() => '');
   if (chosen && (await client.rpc.account.list()).some((a) => a.accountId === chosen)) return chosen;
-  if (!(await client.getAuthStatus()).isAuthenticated) throw new AppError(409, "GitHub oturumu açık değil. Bağlantılar'dan oturum aç.", 'login');
+  if (!(await client.getAuthStatus()).isAuthenticated) throw new AppError(409, tx("GitHub oturumu açık değil. Bağlantılar'dan oturum aç.", 'You are not signed in to GitHub. Sign in from Connections.'), 'login');
   return undefined;
 }
 
 export async function listCopilotModels(runtime: CopilotRuntime): Promise<ModelOption[]> {
   const client = runtime.open(tmpdir());
   try {
-    await client.start().catch(() => { throw new AppError(502, 'GitHub Copilot başlatılamadı'); });
+    await client.start().catch(() => { throw new AppError(502, tx('GitHub Copilot başlatılamadı', 'Could not start GitHub Copilot')); });
     const accountId = await copilotAccount(runtime, client);
     const account = accountId && (await client.rpc.account.list()).find((a) => a.accountId === accountId);
     const selectionId = account && (await client.rpc.account.getAllUsers()).find(({ authInfo: a }) => a.type === 'user' && a.login === account.login)?.selectionId;
     const models = await client.rpc.models.list(selectionId ? { selectionId } : {}).then((r) => r.models, () => []);
     const usable = models.filter((m) => !m.utility && m.policy?.state !== 'disabled');
-    if (!usable.length) throw new AppError(409, 'Copilot bu GitHub hesabı için model vermedi. İnternet bağlantını kontrol et veya Copilot açık olan bir hesapla oturum aç.', 'login');
+    if (!usable.length) throw new AppError(409, tx('Copilot bu GitHub hesabı için model vermedi. İnternet bağlantını kontrol et veya Copilot açık olan bir hesapla oturum aç.', 'Copilot returned no models for this GitHub account. Check your internet connection or sign in with an account that has Copilot.'), 'login');
     return usable.map((m) => ({ id: m.id, name: m.name, note: m.vendor ?? '' }));
   } finally {
     await closeCopilot(client);

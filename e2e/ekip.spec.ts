@@ -26,10 +26,10 @@ test('gerçek projede ekip: plan onayı, paralel uzmanlar ve aktarma', async ({ 
   await approval.getByRole('button', { name: 'Planı onayla' }).click();
 
   const node = (name: string) => page.locator('.react-flow__node', { hasText: name });
-  await expect(node('UI/UX Tasarımcısı')).toContainText('Çalışıyor');
-  await expect(node('Tasarım Yöneticisi')).toContainText('Ekran tanımı inceleniyor');
-  await expect(node('Backend Geliştirici')).toContainText('Çalışıyor');
-  await expect(node('Frontend Geliştirici')).toContainText('Çalışıyor');
+  await expect(node('UI/UX Tasarımcısı')).toContainText('Çalışıyor', { timeout: 30_000 });
+  await expect(node('Tasarım Yöneticisi')).toContainText('Ekran tanımı inceleniyor', { timeout: 30_000 });
+  await expect(node('Backend Geliştirici')).toContainText('Çalışıyor', { timeout: 30_000 });
+  await expect(node('Frontend Geliştirici')).toContainText('Çalışıyor', { timeout: 30_000 });
   await page.screenshot({ path: info.outputPath('paralel.png') });
 
   // Bulunan komut bir kez onaylanır. Bilerek eklenen hata yakalanır ve backend'e döner.

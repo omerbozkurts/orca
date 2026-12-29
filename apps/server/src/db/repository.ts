@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import {
-  AgentContext, DEFAULT_SETTINGS, TERMINAL_RUN, TERMINAL_TASK, parsePayload,
+  AgentContext, CLOCK_EVENTS, DEFAULT_SETTINGS, TERMINAL_RUN, TERMINAL_TASK, applyEvent, emptyRunView, parsePayload,
   type Agent, type ApprovalDecision, type ApprovalKind, type ArtifactRef, type CheckResult, type Checks, type Connection, type Department,
   type EventType, type Finding, type Method, type OrcaEvent, type Project, type QualityReport, type Role, type RunStatus, type RunSummary, type Settings, type TaskStatus, type Tier,
 } from '@orca/shared';
@@ -53,6 +53,8 @@ export interface TaskRow {
   worktree: string | null; revisions: number; prompt: string | null; interrupted: boolean; accepted: boolean;
   output: TaskOutput | null;
 }
+/** `over`: görevin işi bitmiş veya iptal edilmiş. */
+export type AgentTask = TaskRow & { over: boolean };
 export interface TaskOutput { summary: string; status?: 'completed' | 'blocked'; openIssues?: string[]; baseCommit?: string; plan?: unknown;
   /** Kıdemli ajan bu görevi kendi yapmak yerine ekibine böldü. */
   lead?: boolean;
@@ -125,6 +127,12 @@ export class Repository {
   }
   setChecks(projectId: string, checks: Checks) {
     this.#run('UPDATE projects SET checks = ? WHERE id = ?', JSON.stringify(checks), projectId);
+  }
+  launch(projectId: string) {
+    return (this.#get('SELECT launch FROM projects WHERE id = ?', projectId)?.launch ?? null) as string | null;
+  }
+  setLaunch(projectId: string, command: string | null) {
+    this.#run('UPDATE projects SET launch = ? WHERE id = ?', command, projectId);
   }
   settings(): Settings {
     const saved = this.#get(`SELECT value FROM settings WHERE key = 'sinirlar'`)?.value;
@@ -314,15 +322,15 @@ export class Repository {
        FROM (SELECT id FROM runs WHERE mode = 'agent' AND status = 'completed' ORDER BY created_at DESC LIMIT 20) r
        JOIN events e ON e.run_id = r.id AND e.type = 'session.usage' GROUP BY r.id ORDER BY tokens`).map((r) => r.tokens as number);
   }
-  /** Son gerçek işlerde biten görevlerin karmaşıklık puanı başına süresi (ms), küçükten büyüğe. Bölünen görevler sayılmaz. */
+  /** Son gerçek işlerde biten görevlerin karmaşıklık puanı başına çalışma süresi (ms), küçükten büyüğe. Bölünen görevler sayılmaz. */
   msPerPoint() {
-    return this.#all(
-      `SELECT (julianday(MIN(CASE WHEN json_extract(e.payload, '$.to') = 'reviewing' THEN e.ts END))
-           - julianday(MIN(CASE WHEN json_extract(e.payload, '$.to') = 'running' THEN e.ts END))) * 86400000 / json_extract(t.packet, '$.complexity') AS ms
-       FROM (SELECT id FROM runs WHERE mode = 'agent' ORDER BY created_at DESC LIMIT 10) r
-       JOIN events e ON e.run_id = r.id AND e.type = 'task.status_changed'
-       JOIN tasks t ON t.id = e.task_id AND t.status = 'done' AND NOT EXISTS (SELECT 1 FROM tasks c WHERE c.parent_id = t.id)
-       GROUP BY t.id HAVING ms > 0 ORDER BY ms`).map((r) => r.ms as number);
+    const runs = this.#all("SELECT id FROM runs WHERE mode = 'agent' ORDER BY created_at DESC LIMIT 10");
+    return runs.flatMap(({ id }) => {
+      const events = this.#all(`SELECT * FROM events WHERE run_id = ? AND type IN (${CLOCK_EVENTS.map(() => '?').join()}) ORDER BY seq`, id as string, ...CLOCK_EVENTS);
+      const tasks = Object.values(events.map((r) => this.#event(r)).reduce(applyEvent, emptyRunView()).tasks);
+      const split = new Set(tasks.map((t) => t.parentId));
+      return tasks.filter((t) => t.status === 'done' && !split.has(t.id) && t.workedMs > 0).map((t) => t.workedMs / t.complexity);
+    }).sort((a, b) => a - b);
   }
   setRunStatus(id: string, status: RunStatus, pausedFrom: RunStatus | null = null) {
     this.#run('UPDATE runs SET status = ?, paused_from = ? WHERE id = ?', status, pausedFrom, id);
@@ -348,6 +356,19 @@ export class Repository {
   }
   tasks(runId: string) {
     return this.#all('SELECT * FROM tasks WHERE run_id = ? ORDER BY rowid', runId).map((r) => this.#task(r)!);
+  }
+  /** Ajanın bütün işlerdeki görevleri, eskiden yeniye. */
+  agentTasks(agentId: string): AgentTask[] {
+    return this.#all(`SELECT t.*, r.status IN (${list(TERMINAL_RUN)}) AS over FROM tasks t JOIN runs r ON r.id = t.run_id WHERE t.agent_id = ? ORDER BY t.rowid`, agentId)
+      .map((r) => ({ ...this.#task(r)!, over: r.over === 1 }));
+  }
+  /** Ajanın kendi görevi dışında teslim ettiği denetimler, eskiden yeniye. */
+  agentReviews(agentId: string) {
+    return this.#all(
+      `SELECT json_extract(e.payload, '$.title') AS title, json_extract(e.payload, '$.summary') AS summary, r.request
+       FROM events e JOIN tasks t ON t.id = e.task_id JOIN runs r ON r.id = e.run_id
+       WHERE e.agent_id = ? AND e.type = 'handoff.sent' AND json_extract(e.payload, '$.kind') = 'deliver' AND t.agent_id <> e.agent_id ORDER BY e.seq`, agentId)
+      .map((r) => ({ title: r.title as string, summary: r.summary as string, request: r.request as string }));
   }
   updateTask(id: string, patch: TaskPatch) {
     for (const [key, value] of Object.entries(patch)) {
@@ -457,6 +478,9 @@ export class Repository {
   }
   runEvents(runId: string): OrcaEvent[] {
     return this.#all('SELECT * FROM events WHERE run_id = ? ORDER BY seq', runId).map((r) => this.#event(r));
+  }
+  lastEventAt(runId: string) {
+    return this.#get('SELECT ts FROM events WHERE run_id = ? ORDER BY seq DESC LIMIT 1', runId)?.ts as string | undefined;
   }
   /** Son işin başlangıcından bir önceki sıra; iş yoksa son sıra. */
   replayStart(projectId: string): number {
