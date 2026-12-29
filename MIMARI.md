@@ -808,7 +808,9 @@ Claude adaptörü, gerçek bağlam verisi ve ayarları (14.1), proje ekleme, wor
 - Kullanıcı işi yapacak uzmanı sohbetten seçer. Orkestratörün dağıtması Faz 3'tedir. Örnek proje simülasyonla çalışmayı sürdürür.
 - Her işin tek dalı ve worktree'si vardır (`orca/<isId>/run`, `isId` ilk 8 karakter). Son onayda `--no-ff` ile birleşir, çakışma önce `git merge-tree` ile denenir. İptalde yarım iş dalda kalır.
 - Orca'nın commit ve birleştirmelerinde projenin git kancaları çalışmaz.
-- İzin kararı her araç çağrısından önce `PreToolUse` kancasında verilir (`security/policy.ts`). Yalnızca okuyan komutlar serbesttir, tanınmayan komut sorulur, bilinmeyen araç reddedilir. Metin denetimi sandbox değildir: onaylanan komut kullanıcının yetkisiyle çalışır.
+- İzin kararı her araç çağrısından önce `PreToolUse` kancasında verilir (`security/policy.ts`). Yalnızca okuyan komutlar serbesttir, tanınmayan komut sorulur, bilinmeyen araç reddedilir. Metin denetimi sandbox değildir: onaylanan komut kullanıcının yetkisiyle çalışır. Satır sonu sayılabilen gizli karakter taşıyan komut her zaman sorulur.
+- Anthropic API anahtarı Claude Code'a ortam değişkeniyle verilir, çalıştırdığı komutlardan gizlenir (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`).
+- Proje açılırken okunan git durumu, klasörün kendi `.git/config` dosyasındaki `fsmonitor` ve filtre programlarını çalıştırmaz.
 - "Bu iş boyunca" izni yalnızca birebir aynı komutu kapsar ve sunucu kapanınca unutulur.
 - Projenin `.claude/settings.json` dosyasında izin kuralı dışında bir ayar (ör. kanca) varsa proje ayarları ve skill'leri yüklenmez. Ajan `.claude` ve `.git` içine yazamaz. MCP sunucuları bu fazda kapalıdır.
 - İptal ve duraklatma, CLI'yi alt süreçleriyle birlikte kapatır. Sunucu yeniden başlarsa iş duraklatılmış açılır ve aynı oturumdan sürer.

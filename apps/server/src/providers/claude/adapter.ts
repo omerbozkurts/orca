@@ -42,7 +42,8 @@ async function options(req: SessionRequest, abort: AbortController): Promise<Opt
     // Ayarlar komut satırında görünmesin diye stdin üzerinden iletilir.
     settingsDelivery: 'initialize',
     systemPrompt: { type: 'preset', preset: 'claude_code', append: memory ? `${req.systemPrompt}\n\n# CLAUDE.md\n${memory}` : req.systemPrompt },
-    env: { ...subscriptionEnv(), ...(req.target?.key && { ANTHROPIC_API_KEY: req.target.key }) },
+    // Anahtar yalnızca Claude Code'a ulaşır, çalıştırdığı komutlar göremez.
+    env: { ...subscriptionEnv(), ...(req.target?.key && { ANTHROPIC_API_KEY: req.target.key, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' }) },
     ...(req.budgetUsd !== undefined && { maxBudgetUsd: req.budgetUsd }),
     settings: {
       autoCompactEnabled: req.context.autoCompact,

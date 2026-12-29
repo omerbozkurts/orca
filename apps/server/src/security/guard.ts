@@ -21,6 +21,8 @@ export function installGuard(app: FastifyInstance, ports: number[]) {
   };
 
   app.addHook('onRequest', async (req, reply) => {
+    // Orca başka bir sayfanın içine gömülüp kullanıcıya fark ettirmeden tıklatılamaz.
+    reply.headers({ 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff' });
     if (!hosts.has(req.headers.host ?? '')) return reply.code(403).send({ error: 'Geçersiz Host' });
     const { origin } = req.headers;
     if (origin !== undefined && !origins.has(origin)) return reply.code(403).send({ error: 'Geçersiz Origin' });

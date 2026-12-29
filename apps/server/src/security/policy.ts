@@ -40,6 +40,8 @@ const ROOTED = /(^|[\s"'=,+])[\\/~]|\\\\/;
 const RG_FLAGS = /\s(--(pre|hidden|no-ignore|follow|search-zip|unrestricted|hostname-bin)|-\w*[uLz.])/;
 /** Aynı komut PowerShell'de çalışırsa ortam değişkenlerini veya kayıt defterini okur. */
 const PS_DRIVE = /\b(env|variable|function|alias|cert|wsman|registry|hk\w+):/i;
+/** PowerShell tek başına satır başı karakterini de yeni satır sayar. Boşluk ve sekme dışındaki her ayırıcı ikinci bir komut gizleyebilir. */
+const HIDDEN_BREAK = /[^\S \t]/;
 const SAFE_FLAGS = /\s--?(output|ext-diff|textconv|exec|open-files-in-pager|O)\b/i;
 
 const PRIVATE_HOST = /^(localhost|.*\.(local|localhost|internal|lan|home|corp)|\d+(\.\d+){3}|\[.*\]|[^.]+)\.?$/i;
@@ -90,6 +92,6 @@ function evaluate(root: string, tool: string, input: Record<string, unknown>): V
     // Yıldız ve boru, gizli dosyanın adını yazmadan içeriğini okutabilir.
     && (!part.includes('*') || /^(Get-ChildItem|Test-Path)\s/i.test(part)) && !(i > 0 && /^Get-Content/i.test(part))
     && !(/^rg\s/i.test(part) && RG_FLAGS.test(part));
-  if (!command.includes('\n') && command.split(/&&|\|\||[|;]/).every((part, i) => readsOnly(part.trim()) || readsWithPs(part.trim(), i))) return allow;
+  if (!HIDDEN_BREAK.test(command) && command.split(/&&|\|\||[|;]/).every((part, i) => readsOnly(part.trim()) || readsWithPs(part.trim(), i))) return allow;
   return { action: 'ask', command, detail: typeof input.description === 'string' ? input.description : '' };
 }

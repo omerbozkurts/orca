@@ -10,12 +10,12 @@ const IDENTITY = ['-c', 'user.name=Orca', '-c', 'user.email=orca@localhost'];
 
 interface Result { code: number; out: string; err: string }
 
-/** Komutlar kabuksuz çalışır. Projenin kancaları Orca'nın commit'lerinde tetiklenmez. */
-export function run(cwd: string, args: string[]): Promise<Result> {
+/** Komutlar kabuksuz çalışır. Projenin kancaları ve dosya izleyicisi tetiklenmez. */
+export function run(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<Result> {
   return new Promise((resolve, reject) => {
-    execFile('git', ['-c', 'core.longpaths=true', '-c', 'core.quotepath=off', '-c', 'core.hooksPath=/dev/null', ...args], {
+    execFile('git', ['-c', 'core.longpaths=true', '-c', 'core.quotepath=off', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', ...args], {
       cwd, windowsHide: true, maxBuffer: 64 * 1024 * 1024,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', ...env },
     }, (error, out, err) => {
       if (error && typeof error.code !== 'number') reject(new AppError(500, 'git çalıştırılamadı. Git kurulu mu?'));
       else resolve({ code: error ? Number(error.code) : 0, out, err });
@@ -30,6 +30,18 @@ async function git(cwd: string, ...args: string[]) {
 
 const isRepo = async (root: string) => (await run(root, ['rev-parse', '--is-inside-work-tree'])).out.trim() === 'true';
 
+/**
+ * Hazır gelen bir klasörün `.git/config` dosyası, durum okunurken program başlatan filtreler tanımlayabilir.
+ * Kullanıcının kendi (genel) filtreleri kalır, projeninkiler boşaltılır.
+ */
+async function withoutFilters(root: string): Promise<NodeJS.ProcessEnv> {
+  const { out } = await run(root, ['config', '--show-scope', '-z', '--name-only', '--get-regexp', '^filter\\.']);
+  const parts = out.split('\0');
+  const names = new Set(parts.flatMap((scope, i) => (i % 2 === 0 && (scope === 'local' || scope === 'worktree') ? [parts[i + 1]!.replace(/\.[^.]*$/, '')] : [])));
+  const values = [...names].flatMap((n) => [[`${n}.clean`, ''], [`${n}.process`, ''], [`${n}.required`, 'false']]);
+  return { GIT_CONFIG_COUNT: String(values.length), ...Object.fromEntries(values.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])) };
+}
+
 export async function gitState(root: string): Promise<GitState> {
   if (!(await isRepo(root))) return { repo: false, branch: null, dirty: 0 };
   // Aktarma sürerken Windows'ta HEAD bir an okunamayabilir, "commit yok" demeden önce yeniden bakılır.
@@ -42,7 +54,8 @@ export async function gitState(root: string): Promise<GitState> {
   };
   const [head, branch, status] = await Promise.all([
     readHead(), run(root, ['symbolic-ref', '--short', '-q', 'HEAD']),
-    run(root, ['status', '--porcelain', '--', '.']),
+    // Alt modüllerin kendi ayar dosyası vardır, içlerine bakılmaz.
+    withoutFilters(root).then((env) => run(root, ['status', '--porcelain', '--ignore-submodules=dirty', '--', '.'], env)),
   ]);
   return {
     repo: true,

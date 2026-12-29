@@ -41,7 +41,7 @@ describe('komutlar', () => {
     for (const c of ['git status', 'git diff --stat', 'ls src', 'cat src/a.ts', 'pwd && ls -la && git status --short | head -20']) expect([c, bash(c)]).toEqual([c, 'allow']);
   });
   it('tanınmayan veya birleşik komut sorulur', () => {
-    for (const c of ['npm install', 'npm test', 'curl https://ornek.com', 'ls; npm test', 'ls & node x', 'ls | xargs node', 'ls |& node x', 'ls && node x.js', 'cat $(x)', 'cat /etc/hosts', 'git diff --output=x', 'ls\nnode x', 'cat a > b']) {
+    for (const c of ['npm install', 'npm test', 'curl https://ornek.com', 'ls; npm test', 'ls & node x', 'ls | xargs node', 'ls |& node x', 'ls && node x.js', 'cat $(x)', 'cat /etc/hosts', 'git diff --output=x', 'ls\nnode x', 'ls\rnode x', 'Get-Location\rnode x.js', 'ls\u2028node x', 'cat a > b']) {
       expect([c, bash(c)]).toEqual([c, 'ask']);
     }
   });
@@ -53,6 +53,7 @@ describe('komutlar', () => {
     for (const [tool, input] of [['Write', { file_path: 'a.ts' }], ['Bash', { command: 'npm test' }]] as const) {
       expect(judge(root, tool, input, 'read').action).toBe('deny');
     }
+    expect(judge(root, 'Bash', { command: 'Get-Location\rnode x.js' }, 'read').action).toBe('deny');
     expect(judge(root, 'Bash', { command: 'git diff abc HEAD' }, 'read').action).toBe('allow');
     expect(judge(root, 'WebFetch', { url: 'x' }).action).toBe('deny');
   });

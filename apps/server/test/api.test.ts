@@ -33,6 +33,13 @@ describe('yerel sunucu koruması', () => {
     expect(await status({ host, cookie })).toBe(200);
   });
 
+  it('başka bir sayfanın içine gömülemez', async () => {
+    for (const url of ['/', '/api/projects']) {
+      const { headers } = await app.inject({ url, headers: { host } });
+      expect(headers).toMatchObject({ 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff' });
+    }
+  });
+
   it('WebSocket bağlantısında da jeton ister', async () => {
     const url = `/api/events?projectId=${DEMO_PROJECT}&afterSeq=0`;
     await expect(app.injectWS(url, { headers: { host, origin } })).rejects.toThrow('401');
