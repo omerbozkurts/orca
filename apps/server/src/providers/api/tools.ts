@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { toPosix } from '../../files/project-files.ts';
-import { run as git } from '../../git/git.ts';
+import { run as git, safeGitEnv } from '../../git/git.ts';
 import { checkEnv, runCommand } from '../../quality/checks.ts';
 import { isSecretPath } from '../../security/policy.ts';
 import type { Tool } from './formats.ts';
@@ -63,7 +63,7 @@ async function shell(command: string, cwd: string, signal: AbortSignal) {
   const env = Object.fromEntries(Object.entries(checkEnv()).filter(([k]) => !/API_?KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL/i.test(k)));
   const path = await findBash();
   const line: [string, ...string[]] = path ? [path, '-c', command] : ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', command];
-  const r = await runCommand(line, { cwd, env, signal, timeout: COMMAND_TIMEOUT, maxOutput: 20_000 });
+  const r = await runCommand(line, { cwd, env: { ...env, ...await safeGitEnv(cwd) }, signal, timeout: COMMAND_TIMEOUT, maxOutput: 20_000 });
   return `${r.output || '(çıktı yok)'}\n[çıkış kodu: ${r.exitCode ?? 'süre doldu'}]`;
 }
 

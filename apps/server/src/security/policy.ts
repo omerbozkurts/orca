@@ -6,7 +6,8 @@ export type Verdict = { action: 'allow' } | { action: 'deny'; reason: string } |
 const allow: Verdict = { action: 'allow' };
 const deny = (reason: string): Verdict => ({ action: 'deny', reason });
 
-const SECRET = /(^|[\\/\s"'=:])(\.env(?!\.example)(\.[\w.-]+)?|\.npmrc|\.netrc|\.git-credentials|id_(rsa|ed25519|ecdsa)|credentials(\.json)?|[\w.-]+\.(pem|key|pfx))($|[\s"';|&)])|[\\/]\.(ssh|aws|azure|gnupg|codex|copilot)([\\/]|$)/i;
+/** Bitişik bayrak (`-g.env`) ve Windows'un yok saydığı sondaki nokta (`.env.`) da gizli dosyayı açar. */
+const SECRET = /(^|[\\/\s"'=:,{]|\s-[\w-]*)(\.env(?!\.example)(\.[\w.-]*)?|\.npmrc|\.netrc|\.git-credentials|id_(rsa|ed25519|ecdsa)|credentials(\.json)?|[\w.-]+\.(pem|key|pfx))\.*($|[\s"';|&),}])|[\\/]\.(ssh|aws|azure|gnupg|codex|copilot)([\\/]|$)/i;
 export const isSecretPath = (path: string) => SECRET.test(path);
 const PATH_KEYS: Record<string, string> = {
   Read: 'file_path', Edit: 'file_path', Write: 'file_path', NotebookEdit: 'notebook_path', Glob: 'path', Grep: 'path',
@@ -42,7 +43,26 @@ const RG_FLAGS = /\s(--(pre|hidden|no-ignore|follow|search-zip|unrestricted|host
 const PS_DRIVE = /\b(env|variable|function|alias|cert|wsman|registry|hk\w+):/i;
 /** PowerShell tek başına satır başı karakterini de yeni satır sayar. Boşluk ve sekme dışındaki her ayırıcı ikinci bir komut gizleyebilir. */
 const HIDDEN_BREAK = /[^\S \t]/;
-const SAFE_FLAGS = /\s--?(output|ext-diff|textconv|exec|open-files-in-pager|O)\b/i;
+const SAFE_FLAGS = /\s--?(output|ext-diff|textconv|exec|open-files-in-pager|O|no-index)\b/i;
+/** Klasörün tamamını tarayan `grep`, adı yazılmayan gizli dosyayı da okur. `rg` gizli dosyaları atlar. */
+const GREP_ALL = /^grep\s(.*\s)?-(\w*[rRd]|-(r|de|di))/;
+const LISTS_FILES = /^(ls|Get-ChildItem)(\s|$)/i;
+const READS_PIPED = /^(cat|Get-Content|Select-String)(\s|$)/i;
+
+/** Kabuk tırnakları ve ters bölüyü atar: `.e"n"v` ile `.env` aynı dosyadır. Denetim her okunuşa bakar. */
+const readings = (text: string) => {
+  const bare = text.replace(/["']/g, '');
+  return [text, bare, bare.replace(/\\/g, '')];
+};
+
+const inGit = (rel: string) => rel.toLowerCase().split(sep).some((p) => p.replace(/[. ]+$/, '') === '.git');
+
+/** Komutta geçen her yol, bağlantılar çözülünce de çalışma klasöründe kalmalı ve gizli olmamalı. */
+const staysInside = (root: string, part: string) => [...readings(part).flatMap((r) => r.split(/[\s,=:"']+/)), ...(part.match(/"[^"]*"|'[^']*'/g) ?? []).map((q) => q.slice(1, -1))]
+  .map((word) => word.replace(/^-+\w/, '')).filter(Boolean).every((word) => {
+    const rel = insideWorktree(root, word);
+    return rel !== null && !SECRET.test(rel) && !inGit(rel);
+  });
 
 const PRIVATE_HOST = /^(localhost|.*\.(local|localhost|internal|lan|home|corp)|\d+(\.\d+){3}|\[.*\]|[^.]+)\.?$/i;
 
@@ -72,8 +92,8 @@ function evaluate(root: string, tool: string, input: Record<string, unknown>): V
     // İki nokta, Windows'ta dosyanın gizli akışlarını adresler.
     if (rel === null || rel.includes(':')) return deny('Yalnızca çalışma klasöründeki dosyalara erişebilirsin.');
     if (SECRET.test(path) || SECRET.test(rel) || (typeof input.glob === 'string' && SECRET.test(input.glob))) return deny('Kimlik bilgisi dosyalarına erişilemez.');
-    const parts = rel.toLowerCase().split(sep);
-    if (parts.includes('.git')) return deny('.git klasörüne erişilemez.');
+    const parts = rel.toLowerCase().split(sep).map((p) => p.replace(/[. ]+$/, ''));
+    if (inGit(rel)) return deny('.git klasörüne erişilemez.');
     // Buradaki ayarlar kanca olarak kod çalıştırabilir.
     if (parts.includes('.claude') && !['Read', 'Glob', 'Grep'].includes(tool)) return deny('Araç ayarları değiştirilemez.');
     return allow;
@@ -82,16 +102,24 @@ function evaluate(root: string, tool: string, input: Record<string, unknown>): V
 
   const command = input.command.trim();
   if (input.run_in_background) return deny('Arka planda komut çalıştırılamaz.');
-  if (GIT_WRITE.test(command)) return deny('Git geçmişini ve dalları Orca yönetir. Dosyaları düzenlemen yeterli, commit gerekmez.');
-  if (SECRET.test(command)) return deny('Kimlik bilgisi dosyalarına erişilemez.');
-  if (SYSTEM.test(command)) return deny('Sistem ayarlarını değiştiren komutlar kapalı.');
-  if (REMOVE.test(command) && OUTSIDE.test(command)) return deny('Çalışma klasörü dışında silme yapılamaz.');
+  const forms = readings(command);
+  if (forms.some((c) => GIT_WRITE.test(c))) return deny('Git geçmişini ve dalları Orca yönetir. Dosyaları düzenlemen yeterli, commit gerekmez.');
+  if (forms.some((c) => SECRET.test(c))) return deny('Kimlik bilgisi dosyalarına erişilemez.');
+  if (forms.some((c) => SYSTEM.test(c))) return deny('Sistem ayarlarını değiştiren komutlar kapalı.');
+  if (forms.some((c) => REMOVE.test(c)) && forms.some((c) => OUTSIDE.test(c))) return deny('Çalışma klasörü dışında silme yapılamaz.');
   // Zincirin her parçası tek başına güvenliyse bütünü de güvenlidir.
-  const readsOnly = (part: string) => SIMPLE.test(part) && SAFE.test(part) && !OUTSIDE.test(part) && !SAFE_FLAGS.test(part) && !PS_DRIVE.test(part);
-  const readsWithPs = (part: string, i: number) => SIMPLE_PS.test(part) && SAFE_PS.test(part) && !OUTSIDE.test(part) && !ROOTED.test(part)
-    // Yıldız ve boru, gizli dosyanın adını yazmadan içeriğini okutabilir.
-    && (!part.includes('*') || /^(Get-ChildItem|Test-Path)\s/i.test(part)) && !(i > 0 && /^Get-Content/i.test(part))
-    && !(/^rg\s/i.test(part) && RG_FLAGS.test(part));
-  if (!HIDDEN_BREAK.test(command) && command.split(/&&|\|\||[|;]/).every((part, i) => readsOnly(part.trim()) || readsWithPs(part.trim(), i))) return allow;
+  const readsOnly = (part: string) => SIMPLE.test(part) && SAFE.test(part)
+    && !readings(part).some((r) => OUTSIDE.test(r) || SAFE_FLAGS.test(r) || PS_DRIVE.test(r) || GREP_ALL.test(r));
+  const readsWithPs = (part: string) => SIMPLE_PS.test(part) && SAFE_PS.test(part)
+    // Yıldız, gizli dosyanın adını yazmadan içeriğini okutabilir.
+    && (!part.includes('*') || /^(Get-ChildItem|Test-Path)\s/i.test(part))
+    && !readings(part).some((r) => OUTSIDE.test(r) || ROOTED.test(r) || (/^rg\s/i.test(r) && RG_FLAGS.test(r)));
+  // PowerShell'de listelenen dosyalar boruyla okuma komutuna verilirse gizli olanların da içeriği okunur.
+  const pipeReads = (parts: string[]) => parts.some((p, i) => READS_PIPED.test(p) && parts.slice(0, i).some((before) => LISTS_FILES.test(before)));
+  const safeChain = (chain: string) => {
+    const parts = chain.split('|').map((p) => p.trim());
+    return !pipeReads(parts) && parts.every((p, i) => (readsOnly(p) || readsWithPs(p)) && !(i > 0 && /^Get-Content/i.test(p)) && staysInside(root, p));
+  };
+  if (!HIDDEN_BREAK.test(command) && command.split(/&&|\|\||;/).every(safeChain)) return allow;
   return { action: 'ask', command, detail: typeof input.description === 'string' ? input.description : '' };
 }

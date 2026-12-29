@@ -4,12 +4,16 @@ import { join } from 'node:path';
 import { query, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { subscriptionEnv } from '../../connections/cli.ts';
 import { AppError } from '../../errors.ts';
+import { safeGitEnv } from '../../git/git.ts';
 import { killTree, spawnTree } from '../process.ts';
 import { QuotaError, quotaText } from '../quota.ts';
 import type { AgentAdapter, AgentEvent, SessionRequest } from '../types.ts';
 
 const TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash', 'Skill'];
 const MAX_TURNS = 80;
+/** Klasörün tamamında arama yapan Grep gizli dosyaları da tarar. Claude Code okuması yasak dosyayı aramadan çıkarır. */
+export const NO_READ = ['.env', '.env.[0-9a-df-z]*', '.env.e[0-9a-wyz]*', '.npmrc', '.netrc', '.git-credentials', 'id_rsa', 'id_ed25519', 'id_ecdsa', 'credentials', 'credentials.json', '*.pem', '*.key', '*.pfx']
+  .map((name) => `Read(**/${name})`);
 
 /**
  * Projenin ayar dosyası yalnızca izin kuralı içeriyorsa yüklenir. Kanca gibi kod çalıştıran
@@ -43,9 +47,10 @@ async function options(req: SessionRequest, abort: AbortController): Promise<Opt
     settingsDelivery: 'initialize',
     systemPrompt: { type: 'preset', preset: 'claude_code', append: memory ? `${req.systemPrompt}\n\n# CLAUDE.md\n${memory}` : req.systemPrompt },
     // Anahtar yalnızca Claude Code'a ulaşır, çalıştırdığı komutlar göremez.
-    env: { ...subscriptionEnv(), ...(req.target?.key && { ANTHROPIC_API_KEY: req.target.key, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' }) },
+    env: { ...subscriptionEnv(), ...await safeGitEnv(req.cwd), ...(req.target?.key && { ANTHROPIC_API_KEY: req.target.key, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' }) },
     ...(req.budgetUsd !== undefined && { maxBudgetUsd: req.budgetUsd }),
     settings: {
+      permissions: { deny: NO_READ },
       autoCompactEnabled: req.context.autoCompact,
       autoCompactWindow: req.context.compactWindow,
       disableSkillShellExecution: true,

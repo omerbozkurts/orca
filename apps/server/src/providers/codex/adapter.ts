@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { requireChatGpt, subscriptionEnv } from '../../connections/cli.ts';
 import { AppError } from '../../errors.ts';
+import { safeGitEnv } from '../../git/git.ts';
 import { QuotaError, quotaText } from '../quota.ts';
 import type { AgentAdapter, AgentEvent, SessionRequest } from '../types.ts';
 import { AppServer } from './app-server.ts';
@@ -23,7 +24,7 @@ const GUIDE = process.platform === 'win32' ? `
 Komutlar PowerShell ile çalışır. Dosya okumak ve aramak için Get-Content, Get-ChildItem, Select-String ve git komutlarını göreli yollarla ve tek başına kullan, bunlar izin sormadan çalışır. Dosya yazmak için apply_patch kullan.` : `
 
 # Komutlar
-Dosya okumak ve aramak için cat, ls, grep ve git komutlarını göreli yollarla kullan, bunlar izin sormadan çalışır. Dosya yazmak için apply_patch kullan.`;
+Dosya okumak ve aramak için cat, ls, rg ve git komutlarını göreli yollarla kullan, bunlar izin sormadan çalışır. Dosya yazmak için apply_patch kullan.`;
 
 const QUOTA = new Set([
   'usageLimitExceeded', 'sessionBudgetExceeded', 'apiKeySpendLimitExceeded', 'projectSpendLimitExceeded', 'organizationSpendLimitExceeded',
@@ -74,7 +75,7 @@ export const codexAdapter = (command?: [string, string[]]): AgentAdapter => ({
   web: true,
   async *run(req): AsyncGenerator<AgentEvent> {
     req.signal.throwIfAborted();
-    const env = { ...subscriptionEnv(), ...(req.target?.key && { [KEY_ENV]: req.target.key }) };
+    const env = { ...subscriptionEnv(), ...await safeGitEnv(req.cwd), ...(req.target?.key && { [KEY_ENV]: req.target.key }) };
     const server = new AppServer({ command, config: configOf(req), cwd: req.cwd, env });
     let closing: Promise<void> | undefined;
     const stop = () => { closing ??= server.close(); };

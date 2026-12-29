@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { devNull } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { GitState, RunDiff } from '@orca/shared';
 import { AppError, conflict } from '../errors.ts';
@@ -10,10 +11,9 @@ const IDENTITY = ['-c', 'user.name=Orca', '-c', 'user.email=orca@localhost'];
 
 interface Result { code: number; out: string; err: string }
 
-/** Komutlar kabuksuz çalışır. Projenin kancaları ve dosya izleyicisi tetiklenmez. */
-export function run(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<Result> {
+function exec(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<Result> {
   return new Promise((resolve, reject) => {
-    execFile('git', ['-c', 'core.longpaths=true', '-c', 'core.quotepath=off', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', ...args], {
+    execFile('git', ['-c', 'core.longpaths=true', '-c', 'core.quotepath=off', ...args], {
       cwd, windowsHide: true, maxBuffer: 64 * 1024 * 1024,
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', ...env },
     }, (error, out, err) => {
@@ -22,25 +22,58 @@ export function run(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): P
     });
   });
 }
-async function git(cwd: string, ...args: string[]) {
-  const r = await run(cwd, args);
+
+/** Git'in program olarak çalıştırdığı ayarlar ve yerlerine geçen zararsız değerler. Adın ortasındaki bölüm serbesttir. */
+const PROGRAMS: [RegExp, string][] = [
+  [/^filter\..*\.(clean|smudge|process)$/s, ''], [/^filter\..*\.required$/s, 'false'],
+  [/^diff\.(external|.*\.command)$/s, 'false'], [/^diff\..*\.textconv$/s, 'cat'],
+  [/^merge\..*\.driver$/s, 'git merge-file --marker-size=%L %A %O %B'],
+  [/^gpg\.(openpgp\.)?program$/, 'gpg'], [/^gpg\.x509\.program$/, 'gpgsm'], [/^gpg\.ssh\.program$/, 'ssh-keygen'], [/^gpg\.ssh\.defaultkeycommand$/, 'false'],
+  [/^core\.sshcommand$/, 'ssh'], [/^core\.(askpass|alternaterefscommand)$|^gc\.recentobjectshook$/, 'true'], [/^core\.gitproxy$/, 'none'],
+  [/^credential\.(.*\.)?helper$/s, ''], [/^remote\..*\.uploadpack$/s, 'git-upload-pack'], [/^submodule\.recurse$/, 'false'],
+];
+/** `git lfs install --local` ile yazılan ayar bilinen bir programdır, kapatılırsa büyük dosyalar bozulur. */
+const LFS = /^git-lfs (clean -- %f|smudge( --skip)? -- %f|filter-process( --skip)?)$/;
+
+/**
+ * Hazır gelen bir klasörün `.git/config` dosyası ve kancaları program başlatabilir. Bu ortamda çalışan git, projenin
+ * kendi ayarındaki programları çalıştırmaz. Kullanıcının genel ayarları geçerli kalır.
+ */
+export async function safeGitEnv(root: string, inherited = process.env.GIT_CONFIG_PARAMETERS): Promise<{ GIT_CONFIG_PARAMETERS: string }> {
+  const { out } = await exec(root, ['config', '--show-scope', '-z', '--get-regexp', '^(filter|diff|merge|gpg|core|gc|credential|remote|submodule|protocol)\\.']);
+  const parts = out.split('\0');
+  const trusted = new Map<string, string>();
+  const own = new Map<string, string>();
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const [key = '', ...value] = parts[i + 1]!.split('\n');
+    (parts[i] === 'local' || parts[i] === 'worktree' ? own : trusted).set(key, value.join('\n'));
+  }
+  const safe: [string, string][] = [['core.hooksPath', devNull], ['core.fsmonitor', 'false']];
+  for (const [key, value] of own) {
+    const known = PROGRAMS.find(([pattern]) => pattern.test(key));
+    // Yardımcılar liste olarak birikir, boş değer listeyi sıfırlar.
+    if (key.startsWith('credential.') && known) safe.push([key, '']);
+    if (known && !LFS.test(value)) safe.push([key, trusted.get(key) ?? known[1]]);
+    if (key.startsWith('protocol.')) safe.push(['protocol.ext.allow', 'never']);
+  }
+  const quote = (text: string) => `'${text.replace(/'/g, "'\\''")}'`;
+  return { GIT_CONFIG_PARAMETERS: [...(inherited ? [inherited] : []), ...safe.map(([k, v]) => `${quote(k)}=${quote(v)}`)].join(' ') };
+}
+
+/** Yalnızca kayıtları okuyan komutlar projenin programlarını çalıştırmaz, ayarı ayrıca okumaya gerek kalmaz. */
+const PLAIN = new Set(['rev-parse', 'symbolic-ref', 'config', 'ls-tree', 'for-each-ref', 'rev-list', 'merge-base', 'init', '--exec-path']);
+
+/** Komutlar kabuksuz çalışır. Projenin kancaları ve git ayarındaki programlar tetiklenmez. */
+export const run = async (cwd: string, args: string[], env?: NodeJS.ProcessEnv): Promise<Result> => exec(cwd, args, env ?? (PLAIN.has(args[0]!) ? {} : await safeGitEnv(cwd)));
+
+const git = (cwd: string, ...args: string[]) => gitWith(undefined, cwd, ...args);
+async function gitWith(env: NodeJS.ProcessEnv | undefined, cwd: string, ...args: string[]) {
+  const r = await run(cwd, args, env);
   if (r.code !== 0) throw new AppError(500, `git ${args.find((a) => !a.startsWith('-') && !a.includes('='))} başarısız: ${r.err.trim().slice(0, 400)}`);
   return r.out.trim();
 }
 
 const isRepo = async (root: string) => (await run(root, ['rev-parse', '--is-inside-work-tree'])).out.trim() === 'true';
-
-/**
- * Hazır gelen bir klasörün `.git/config` dosyası, durum okunurken program başlatan filtreler tanımlayabilir.
- * Kullanıcının kendi (genel) filtreleri kalır, projeninkiler boşaltılır.
- */
-async function withoutFilters(root: string): Promise<NodeJS.ProcessEnv> {
-  const { out } = await run(root, ['config', '--show-scope', '-z', '--name-only', '--get-regexp', '^filter\\.']);
-  const parts = out.split('\0');
-  const names = new Set(parts.flatMap((scope, i) => (i % 2 === 0 && (scope === 'local' || scope === 'worktree') ? [parts[i + 1]!.replace(/\.[^.]*$/, '')] : [])));
-  const values = [...names].flatMap((n) => [[`${n}.clean`, ''], [`${n}.process`, ''], [`${n}.required`, 'false']]);
-  return { GIT_CONFIG_COUNT: String(values.length), ...Object.fromEntries(values.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])) };
-}
 
 export async function gitState(root: string): Promise<GitState> {
   if (!(await isRepo(root))) return { repo: false, branch: null, dirty: 0 };
@@ -55,7 +88,7 @@ export async function gitState(root: string): Promise<GitState> {
   const [head, branch, status] = await Promise.all([
     readHead(), run(root, ['symbolic-ref', '--short', '-q', 'HEAD']),
     // Alt modüllerin kendi ayar dosyası vardır, içlerine bakılmaz.
-    withoutFilters(root).then((env) => run(root, ['status', '--porcelain', '--ignore-submodules=dirty', '--', '.'], env)),
+    run(root, ['status', '--porcelain', '--ignore-submodules=dirty', '--', '.']),
   ]);
   return {
     repo: true,
@@ -71,9 +104,10 @@ export async function gitInit(root: string) {
   if (!existsSync(ignore)) {
     await writeFile(ignore, 'node_modules/\ndist/\nbuild/\n.venv/\n__pycache__/\n.env\n.env.*\n!.env.example\n*.pem\n*.key\n');
   }
-  if ((await run(root, ['rev-parse', '--verify', 'HEAD'])).code === 0) return;
-  await git(root, 'add', '-A', '--', '.');
-  await git(root, ...(await identity(root)), 'commit', '--allow-empty', '-m', 'İlk commit');
+  const [head, env, who] = await Promise.all([run(root, ['rev-parse', '--verify', 'HEAD']), safeGitEnv(root), identity(root)]);
+  if (head.code === 0) return;
+  await gitWith(env, root, 'add', '-A', '--', '.');
+  await gitWith(env, root, ...who, 'commit', '--allow-empty', '-m', 'İlk commit');
 }
 
 /** Kullanıcının kendi kimliği varsa o kullanılır. */

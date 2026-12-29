@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { CreateSessionOptions, ResumeSessionOptions, SessionEvent } from '@microsoft/copilot-sdk';
 import { AppError } from '../../errors.ts';
+import { safeGitEnv } from '../../git/git.ts';
 import { commentary, dropNulls, strictSchema } from '../codex/schema.ts';
 import { isSecretPath } from '../../security/policy.ts';
 import { QuotaError, quotaText } from '../quota.ts';
@@ -85,7 +86,7 @@ function parse(answer: string): unknown {
 export const copilotAdapter = (runtime: CopilotRuntime): AgentAdapter => ({
   async *run(req): AsyncGenerator<AgentEvent> {
     req.signal.throwIfAborted();
-    const client = runtime.open(req.cwd);
+    const client = runtime.open(req.cwd, await safeGitEnv(req.cwd));
     const events: SessionEvent[] = [];
     let wake = () => {};
     const abort = () => wake();

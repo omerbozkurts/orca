@@ -59,6 +59,31 @@ describe('komutlar', () => {
   });
 });
 
+describe('gizli yollar', () => {
+  it('tırnak, virgül, bitişik bayrak ve sondaki nokta gizli dosyayı saklayamaz', () => {
+    for (const c of ['cat .e"n"v', 'cat ".e"nv', "cat .e'nv'", 'Get-Content a.txt,.env', 'rg x .e\\nv', 'rg KEY -g.env', 'rg KEY -ig.env.local', 'Get-Content .env.', 'cat anahtar.pem.']) {
+      expect([c, bash(c), judge(root, 'Bash', { command: c }, 'read').action]).toEqual([c, 'deny', 'deny']);
+    }
+    expect([file('Read', '.env.'), file('Edit', '.git./config'), file('Write', '.claude./settings.json')]).toEqual(['deny', 'deny', 'deny']);
+    expect(judge(root, 'Grep', { pattern: 'x', glob: '{a,.env}' }).action).toBe('deny');
+  });
+  it('tırnaklı bayrak program çalıştıramaz, dosya yazamaz', () => {
+    for (const c of ['rg "--pre=node" x', 'rg --p"r"e=node x', "rg '--hidden' x", 'git diff "--output=x"', 'git log "--ext-diff"', 'git diff --no-index a .']) expect([c, bash(c)]).toEqual([c, 'ask']);
+  });
+  it('dosyaları adını yazmadan okuyan komut sorulur', () => {
+    for (const c of ['ls | cat', 'Get-ChildItem -Force | cat', 'ls | Select-String KEY', 'ls -a | head -5 | cat', 'grep -r KEY .', 'grep -nR KEY src', 'grep "-r" KEY .', 'grep --recursive KEY .', 'grep -d recurse KEY .']) {
+      expect([c, bash(c)]).toEqual([c, 'ask']);
+    }
+  });
+  it('bağlantıyla dışarı çıkan ve git içini okuyan komut sorulur', () => {
+    for (const c of ['cat kacak/gizli.txt', 'cat "kac"ak/gizli.txt', 'Get-Content kacak\\gizli.txt', 'rg x kacak', 'cat .git/config']) expect([c, bash(c)]).toEqual([c, 'ask']);
+  });
+  it('sıradan okuma serbest kalır', () => {
+    for (const c of ['ls && cat src/a.ts', 'cat src/a.ts | head -20', 'grep -n "const x" src/a.ts', 'grep -in import src/a.ts', 'git diff HEAD -- src', 'git log --oneline -5', 'cat "src/a b.ts"', 'cat .env.example',
+      'git status | grep src', 'Get-Content src\\a.ts | Select-String foo', 'rg -n "foo bar" src']) expect([c, bash(c)]).toEqual([c, 'allow']);
+  });
+});
+
 describe('PowerShell komutları', () => {
   it('okuyan komutlar serbest', () => {
     for (const c of ['Get-Content src\\a.ts', 'Get-Content -Raw "src/a b.ts"', 'Get-ChildItem -Recurse -Filter *.ts', 'Get-ChildItem src | Select-Object -First 5',

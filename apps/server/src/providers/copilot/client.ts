@@ -10,7 +10,7 @@ import { AppError } from '../../errors.ts';
 export interface CopilotRuntime {
   /** Orca'nın Copilot klasörü. Kullanıcının kendi Copilot ayarları ve kancaları buraya karışmaz. */
   home: string;
-  open: (cwd: string) => CopilotClient;
+  open: (cwd: string, extra?: NodeJS.ProcessEnv) => CopilotClient;
   /** Yalnızca testte: GitHub yerine yerel bir model kullanılır. */
   local?: Pick<CreateSessionOptions, 'inference' | 'github'>;
 }
@@ -22,11 +22,11 @@ const env = () => Object.fromEntries(Object.entries(subscriptionEnv())
 export function copilotRuntime(home: string): CopilotRuntime {
   return {
     home,
-    open: (cwd) => {
+    open: (cwd, extra) => {
       mkdirSync(home, { recursive: true });
       return new CopilotClient({
         mode: 'empty', observability: { logLevel: 'error' },
-        runtime: RuntimeConnection.forSpawnedStdio({ baseDirectory: home, workingDirectory: cwd, env: env() }),
+        runtime: RuntimeConnection.forSpawnedStdio({ baseDirectory: home, workingDirectory: cwd, env: { ...env(), ...extra } }),
       });
     },
   };
