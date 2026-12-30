@@ -22,7 +22,7 @@
 
 You describe what you want, an orchestrator proposes a team and a plan, and specialists work in parallel. Orca runs on your own computer and opens in the browser.
 
-The interface is available in Turkish and English. Orca starts in Turkish. To switch, open **Ayarlar** (Settings) at the top right, choose **English** under "Dil / Language" and save. The user guide ([KILAVUZ.md](KILAVUZ.md)) and the architecture document ([MIMARI.md](MIMARI.md)) are in Turkish only.
+The interface is available in Turkish and English. Orca starts in Turkish. To switch, click **EN** at the top right. The user guide ([KILAVUZ.md](KILAVUZ.md)) and the architecture document ([MIMARI.md](MIMARI.md)) are in Turkish only.
 
 ## How it works
 

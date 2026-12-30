@@ -1,6 +1,7 @@
-import { isRunOver, type Project, type RunStatus, type TaskStatus, type TaskView } from '@orca/shared';
+import { isRunOver, type Lang, type Project, type RunStatus, type TaskStatus, type TaskView } from '@orca/shared';
 import { api } from '../api.ts';
 import { Icon } from '../icons.tsx';
+import { changeLanguage, language } from '../lang.ts';
 import { Logo, Wordmark } from '../Logo.tsx';
 import { act, useStore } from '../store/workspace.ts';
 import { tr } from '../tr.ts';
@@ -12,6 +13,25 @@ const flipTheme = () => {
   dataset.theme = dataset.theme === 'light' ? 'dark' : 'light';
   localStorage.setItem('orca-theme', dataset.theme);
 };
+
+const LANGUAGES: { id: Lang; name: string }[] = [{ id: 'tr', name: 'Türkçe' }, { id: 'en', name: 'English' }];
+
+const switchLanguage = (next: Lang) => act(async () => {
+  if (next === language) return;
+  // Sunucu da dili bilmeli: ajan adlarını ve ajanların yazdığı dili o belirler.
+  await api.saveSettings({ ...await api.settings(), language: next });
+  changeLanguage(next);
+});
+
+/** Dili anlamayan da bulabilsin diye adlar kendi dillerinde yazılır. */
+const LanguageSwitch = () => (
+  <span role="group" aria-label="Dil / Language" className="flex shrink-0">
+    {LANGUAGES.map(({ id, name }) => (
+      <button key={id} type="button" lang={id} title={name} aria-label={`${id.toUpperCase()}, ${name}`} aria-pressed={id === language} onClick={() => void switchLanguage(id)}
+        className={`icon-btn text-xs ${id === language ? 'bg-ink/8 font-semibold text-ink' : ''}`}>{id.toUpperCase()}</button>
+    ))}
+  </span>
+);
 
 interface HeaderProps {
   projects: Project[];
@@ -25,7 +45,7 @@ interface HeaderProps {
 export function Header({ projects, active, onSelect, onClose, onConnections, onSettings }: HeaderProps) {
   return (
     <header className="flex h-12 items-center">
-      <span className="flex shrink-0 items-center gap-2.5 px-4 lg:w-[236px]"><Logo /><Wordmark /></span>
+      <span className="flex shrink-0 items-center gap-2.5 px-4 lg:w-[236px]"><Logo /><span className="max-sm:hidden"><Wordmark /></span></span>
       <nav aria-label={tr.recent} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto" data-testid="project-tabs">
         {projects.map((p) => (
           <span key={p.id} className={`flex h-8 shrink-0 items-center rounded-md ${p.id === active ? 'bg-ink/8 font-medium' : 'text-soft hover:bg-ink/5 hover:text-ink'}`}>
@@ -36,6 +56,7 @@ export function Header({ projects, active, onSelect, onClose, onConnections, onS
         <button type="button" aria-label={tr.addProject} title={tr.addProject} aria-current={active === null ? 'page' : undefined} onClick={() => onSelect(null)} className="icon-btn"><Icon name="plus" /></button>
       </nav>
       <div className="flex items-center gap-1 px-3">
+        <LanguageSwitch />
         <button type="button" onClick={onConnections} className="icon-btn px-2" aria-label={tr.connections}><Icon name="plug" /><span className="max-md:hidden">{tr.connections}</span></button>
         <button type="button" className="icon-btn" aria-label={tr.settings} title={tr.settings} onClick={onSettings}><Icon name="sliders" /></button>
         <button type="button" className="icon-btn" aria-label={tr.theme} title={tr.theme} onClick={flipTheme}><Icon name="theme" /></button>

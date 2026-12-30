@@ -1,16 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
 
-/** Ekranda Türkçe harf taşıyan metinler. Dil seçiminin kendisi iki dillidir. */
-const turkish = async (page: Page) => (await page.locator('body').innerText()).split('\n').filter((l) => /[ğüşıöçĞÜŞİÖÇ]/.test(l) && !['Türkçe', 'TürkçeEnglish'].includes(l.trim()));
+/** Ekranda Türkçe harf taşıyan metinler. */
+const turkish = async (page: Page) => (await page.locator('body').innerText()).split('\n').filter((l) => /[ğüşıöçĞÜŞİÖÇ]/.test(l));
 
-test('dil ayarlardan İngilizce olur, arayüz ve simülasyon İngilizce sürer', async ({ page }, info) => {
+test('dil sağ üstten İngilizce olur, arayüz ve simülasyon İngilizce sürer', async ({ page }, info) => {
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('lang', 'tr');
-  await page.getByRole('button', { name: 'Ayarlar', exact: true }).click();
-  await page.getByLabel('Dil / Language').selectOption('en');
-  await page.getByRole('button', { name: 'Kaydet' }).click();
+  const language = page.getByRole('group', { name: 'Dil / Language' });
+  await expect(language.getByRole('button', { name: 'TR' })).toHaveAttribute('aria-pressed', 'true');
+  await language.getByRole('button', { name: 'EN' }).click();
 
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(language.getByRole('button', { name: 'EN' })).toHaveAttribute('aria-pressed', 'true');
   const card = (name: string) => page.locator('.react-flow__node', { hasText: name });
   await expect(card('Orchestrator')).toBeVisible();
   await expect(card('Quality Manager')).toBeVisible();
@@ -40,4 +41,8 @@ test('dil ayarlardan İngilizce olur, arayüz ve simülasyon İngilizce sürer',
   await page.getByRole('tab', { name: 'Context' }).click();
   await expect(page.getByText('System prompt')).toBeVisible();
   expect(await turkish(page)).toEqual([]);
+
+  await language.getByRole('button', { name: 'TR' }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'tr');
+  await expect(card('Orkestratör')).toBeVisible();
 });

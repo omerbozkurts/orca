@@ -82,7 +82,7 @@ Aynı ekranın sağ üstünden çalışma biçimini seçersin:
 
 - **Token** sekmesi her ajanın bağlamını gösterir. Kullanılmayan araçları kapatmak ve biten ajanların konuşmasını temizlemek harcamayı azaltır.
 - Bütçeyi orkestratörün ayarlarından koyarsın. Tahminidir ve yalnızca API anahtarıyla yapılan harcamayı sayar.
-- Orca'yı İngilizce kullanmak için sağ üstteki **Ayarlar**'dan dili **English** yap. Hazır rol ve ajan adları da çevrilir, ajanlar sana İngilizce yazar. Senin verdiğin adlar ve eski işlerin kayıtları olduğu gibi kalır.
+- Orca'yı İngilizce kullanmak için sağ üstteki **EN** düğmesine bas, Türkçeye **TR** ile dönersin. Hazır rol ve ajan adları da çevrilir, ajanlar sana İngilizce yazar. Senin verdiğin adlar ve eski işlerin kayıtları olduğu gibi kalır.
 - Sağ üstteki **Ayarlar**'dan aynı anda çalışan ajan sayısını değiştirirsin. Yüksek sınır işi hızlandırır ama abonelik kotasını daha çabuk doldurur. Kota dolunca başka modele geçmeyi de buradan kapatırsın.
 - Orkestratör yeni ajanları bağlı olduğun araçlara dağıtır. Hangi modelin seçildiğini planı onaylamadan görürsün.
 - Ajanın **Görev** sekmesinin altında **Ajan dosyası** vardır: birimi, görev tanımı, yapacağı ve yaptığı iş. Rolü başka bir model devralınca işi buradan öğrenir.

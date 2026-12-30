@@ -20,7 +20,7 @@
 
 <p align="center"><sub>Örnek projenin kaydı. Örnek proje, ekip akışını model kullanmadan simüle eder.</sub></p>
 
-Ne istediğini yazarsın, orkestratör ekibi ve planı önerir, uzmanlar paralel çalışır. Orca kendi bilgisayarında çalışır ve tarayıcıda açılır. Arayüz Türkçe ve İngilizcedir, dil Ayarlar'dan değişir.
+Ne istediğini yazarsın, orkestratör ekibi ve planı önerir, uzmanlar paralel çalışır. Orca kendi bilgisayarında çalışır ve tarayıcıda açılır. Arayüz Türkçe ve İngilizcedir, dil sağ üstteki **TR** ve **EN** düğmeleriyle değişir.
 
 ## Nasıl çalışır
 
