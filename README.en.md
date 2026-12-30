@@ -1,8 +1,26 @@
-# Orca
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/orca-yatay-koyu.svg">
+    <img src="docs/logo/orca-yatay.svg" alt="Orca" width="320">
+  </picture>
+</p>
 
-[Türkçe](README.md)
+<p align="center">
+  Runs a team of AI coding agents on your project. Nothing reaches it until you approve.
+</p>
 
-Orca runs a team of AI coding agents on your project. You describe what you want, an orchestrator proposes a team and a plan, specialists work in parallel, and nothing reaches your project until you approve it. It runs on your own computer and opens in the browser.
+<p align="center">
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#features">Features</a> ·
+  <a href="README.md">Türkçe</a>
+</p>
+
+![Writing a request in Orca, approving the plan and agents working in parallel](docs/gorsel/orca-en.webp)
+
+<p align="center"><sub>Recorded with the sample project, which simulates the team flow without calling a model.</sub></p>
+
+You describe what you want, an orchestrator proposes a team and a plan, and specialists work in parallel. Orca runs on your own computer and opens in the browser.
 
 The interface is available in Turkish and English. Orca starts in Turkish. To switch, open **Ayarlar** (Settings) at the top right, choose **English** under "Dil / Language" and save. The user guide ([KILAVUZ.md](KILAVUZ.md)) and the architecture document ([MIMARI.md](MIMARI.md)) are in Turkish only.
 
@@ -14,7 +32,9 @@ The interface is available in Turkish and English. Orca starts in Turkish. To sw
 4. The merged work goes through the project's own test, lint and build commands and a review by the quality team. Problems are fixed in up to three rounds.
 5. You see the result with a quality report. It is applied to your project when you approve it.
 
-You can also give small jobs to a single agent. Team runs use noticeably more tokens than a single agent. The sample project simulates the team flow without calling a model.
+![The team proposed by the orchestrator and a plan waiting for approval](docs/gorsel/plan-en.png)
+
+You can also give small jobs to a single agent. Team runs use noticeably more tokens than a single agent.
 
 ## Features
 
@@ -22,9 +42,14 @@ You can also give small jobs to a single agent. Team runs use noticeably more to
 - **Seniority.** Senior specialists use a strong model, mid a balanced one, junior a fast one. Seniors and mids can split work among the agents below them. A larger pyramid uses more tokens.
 - **Any model.** Use your Claude Code, Codex or GitHub Copilot account, the Anthropic, OpenAI and Gemini APIs, OpenAI-compatible services and local models. Each agent can have its own provider and model. You can sign in to Codex, GitHub Copilot and OpenRouter from inside Orca. Codex and OpenAI need the Codex CLI installed.
 - **Automatic switching.** When a connection reaches its usage limit, its agents can move to another model and the run continues. Orca tells you when this happens.
-- **Workflow and history.** Follow every task on a board, list or timeline, and choose a free, Kanban or Scrum way of working. Past runs can be replayed on the chart.
 - **Run your project.** The **Run** button at the bottom left starts your project and gives you a link to open it.
 - **Budget.** Set a budget per run in the orchestrator's settings. It is an estimate and only counts spending through API keys.
+
+### Workflow and history
+
+Follow every task on a board, list or timeline, and choose a free, Kanban or Scrum way of working. Past runs can be replayed on the chart.
+
+![Workflow board showing tasks by status](docs/gorsel/is-akisi-en.png)
 
 ## Before you approve a command
 
