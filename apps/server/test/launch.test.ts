@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { get } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -102,6 +104,21 @@ describe('çalıştırma', () => {
     const second = (await wait((s) => !!s.url)).url!;
     await app.close();
     expect(await reachable(second)).toBe(false);
+  });
+
+  it('Orca zorla kapatılınca da proje arkada kalmaz', async () => {
+    write({ 'package.json': JSON.stringify({ scripts: { dev: 'node s.js' } }), 's.js': SERVER });
+    // Durdurma kodu hiç çalışmasın diye başlatıcı ayrı bir süreçte tutulup öldürülür.
+    const orca = spawn(process.execPath, ['--input-type=module', '-e', `
+      const { Launcher } = await import(${JSON.stringify(new URL('../src/launch/launcher.ts', import.meta.url).href)});
+      const launcher = new Launcher({ project: () => ({ path: process.argv[1] }), launch: () => null, setLaunch() {} });
+      await launcher.start('p', 'npm run dev');
+      setInterval(async () => { const { url } = await launcher.state('p'); if (url) console.log(url); }, 50);
+    `, root], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const url = String((await once(orca.stdout, 'data'))[0]).split('\n')[0]!.trim();
+    expect(await reachable(url)).toBe(true);
+    orca.kill('SIGKILL');
+    await expect.poll(() => reachable(url), { timeout: 10_000 }).toBe(false);
   });
 
   it('hatayla kapanan projenin çıktısı gizli değer olmadan gösterilir', async () => {

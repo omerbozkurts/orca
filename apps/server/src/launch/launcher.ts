@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
 import { type LaunchState, tx } from '@orca/shared';
@@ -11,6 +12,7 @@ import { detectLaunch } from './detect.ts';
 
 const MAX_OUTPUT = 20_000;
 const windows = process.platform === 'win32';
+const GUARD = fileURLToPath(new URL('guard.ts', import.meta.url));
 
 interface Entry {
   running: boolean;
@@ -85,10 +87,12 @@ export class Launcher {
 
   #spawn(entry: Entry, command: string, cwd: string) {
     entry.output = `> ${command}\n`;
-    const child = spawn(windows ? `chcp 65001>nul&${command}` : command, {
-      cwd, env: launchEnv(), shell: true, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: !windows,
+    // Ayrı başlatılmazsa Windows, Orca ölünce bekçiyi de projeyi kapatamadan öldürür.
+    const child = spawn(process.execPath, [GUARD, windows ? `chcp 65001>nul&${command}` : command], {
+      cwd, env: launchEnv(), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: true,
     });
     entry.kill = () => killTree(child);
+    child.stdin.on('error', () => {});
     let rank = 0;
     for (const stream of [child.stdout, child.stderr]) {
       let rest = '';
