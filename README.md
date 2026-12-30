@@ -1,24 +1,62 @@
-# Orca
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/orca-yatay-koyu.svg">
+    <img src="docs/logo/orca-yatay.svg" alt="Orca" width="320">
+  </picture>
+</p>
 
-[English](README.en.md)
+<p align="center">
+  Projende bir yapay zekâ ekibi çalıştırır. Sen onaylamadan projene hiçbir şey aktarılmaz.
+</p>
 
-Çok ajanlı proje orkestrasyon aracı. Nasıl kullanılacağı: [KILAVUZ.md](KILAVUZ.md). Mimari ve yapım planı: [MIMARI.md](MIMARI.md).
+<p align="center">
+  <a href="#başlangıç">Başlangıç</a> ·
+  <a href="KILAVUZ.md">Kılavuz</a> ·
+  <a href="MIMARI.md">Mimari</a> ·
+  <a href="README.en.md">English</a>
+</p>
 
-Yeni proje yalnızca orkestratörle açılır. İsteğini kısaca yazarsın, orkestratör gereken ekibi ve planı önerir. Yeni bir ürün istiyorsan önce Araştırmacı ve Sistem Mimarı çalışır, bulguları ve kararları `docs/` klasörüne yazar, yapım planı buna göre ayrıca onayına gelir. Onaylayınca uzmanlar projenin ayrı git kopyalarında paralel çalışır, yöneticiler teslimleri inceleyip birleştirir. Birleşen iş projenin kendi test, lint ve derleme komutlarından ve kalite ekibinin incelemesinden geçer, sorun çıkarsa en çok üç tur düzeltilir. Sonuç, kalite raporuyla birlikte sen onaylayınca projeye aktarılır. Küçük işleri tek bir ajana da verebilirsin. Her ajana ayrı bir sağlayıcı ve model seçebilirsin. Ekip işi, tek ajana göre belirgin biçimde daha çok token harcar. Örnek proje ekip akışını model kullanmadan simüle eder.
+![Orca'da bir isteğin yazılması, planın onaylanması ve ajanların paralel çalışması](docs/gorsel/orca-tr.webp)
 
-Arayüz Türkçe ve İngilizcedir, dil Ayarlar'dan değişir.
+<p align="center"><sub>Örnek projenin kaydı. Örnek proje, ekip akışını model kullanmadan simüle eder.</sub></p>
 
-Uzmanlara kıdem verebilirsin: senior güçlü, mid dengeli, junior hızlı modelle çalışır. Senior ve mid, altındaki ekibe iş böler. Büyük piramit daha çok token harcar.
+Ne istediğini yazarsın, orkestratör ekibi ve planı önerir, uzmanlar paralel çalışır. Orca kendi bilgisayarında çalışır ve tarayıcıda açılır. Arayüz Türkçe ve İngilizcedir, dil Ayarlar'dan değişir.
 
-Ekibi şemadan düzenlersin: ajan, yönetici, departman ve kendi rolünü ekle, ajanı sürükleyip başka yöneticiye bağla, ekibi şablon olarak kaydedip başka projede kullan. Değiştirdiğin alan kilitlenir, orkestratör onu değiştiremez. Orkestratör, görevlerin modelini zorluğuna göre seçer. Seçimini plan kartında görür ve değiştirebilirsin.
+## Nasıl çalışır
 
-"Bağlantılar" ekranından Claude Code, Codex ve GitHub Copilot oturumunu, Anthropic, OpenAI ve Gemini API'lerini, OpenAI uyumlu servisleri ve yerel modelleri kullanırsın. Codex, GitHub Copilot ve OpenRouter'da Orca içinden oturum açılır. Codex ve OpenAI için Codex CLI kurulu olmalıdır. Aynı ekrandaki "Seviyeler", zorluk seviyelerine model ve modellere fiyat verir. İş başına bütçe, orkestratörün ayarlarındadır. Tahminidir ve yalnızca API anahtarıyla yapılan harcamayı sayar.
+1. Yeni proje yalnızca orkestratörle açılır. İsteğini kısaca yazarsın, orkestratör gereken ekibi ve planı önerir.
+2. Yeni bir ürün istiyorsan önce Araştırmacı ve Sistem Mimarı çalışır. Bulguları ve kararları `docs/` klasörüne yazar, yapım planı ayrıca onayına gelir.
+3. Onaylayınca uzmanlar projenin ayrı git kopyalarında paralel çalışır, yöneticiler teslimleri inceleyip birleştirir.
+4. Birleşen iş projenin kendi test, lint ve derleme komutlarından ve kalite ekibinin incelemesinden geçer. Sorun çıkarsa en çok üç tur düzeltilir.
+5. Sonucu kalite raporuyla görürsün. Onaylayınca projene aktarılır.
 
-"İş akışı" ekranı her görevin ajanını, rolünü, durumunu ve planlanan zamanını pano, liste veya zaman çizelgesinde gösterir. Çalışma biçimini (serbest, Kanban, Scrum) oradan seçersin. "Geçmiş" ekranı eski işleri gösterir. Eski bir işi şemada yeniden oynatabilirsin. Başarısız olan görev için yöneticisi yeniden dener, daha güçlü model seçer veya görevi böler.
+![Orkestratörün önerdiği ekip ve onay bekleyen plan](docs/gorsel/plan-tr.png)
 
-Kontrol komutları projeden bulunur ve ilk işte onayına sunulur. Sohbetin altındaki "Kontroller" düğmesinden değiştirebilirsin.
+Küçük işleri tek bir ajana da verebilirsin. Ekip işi, tek ajana göre belirgin biçimde daha çok token harcar.
 
-Onayladığın komut senin yetkinle çalışır, bu yüzden komutu okumadan onaylama. Kontrol komutları ajanların yazdığı kodu da çalıştırır.
+## Özellikler
+
+- **Kendi ekibin.** Şemadan ajan, yönetici, departman ve rol ekle, ajanı sürükleyip başka yöneticiye bağla, ekibi şablon olarak kaydedip başka projede kullan. Değiştirdiğin alan kilitlenir, orkestratör onu değiştiremez.
+- **Kıdem.** Senior güçlü, mid dengeli, junior hızlı modelle çalışır. Senior ve mid, altındaki ekibe iş böler. Büyük piramit daha çok token harcar.
+- **İstediğin model.** Claude Code, Codex ve GitHub Copilot oturumunu, Anthropic, OpenAI ve Gemini API'lerini, OpenAI uyumlu servisleri ve yerel modelleri kullan. Her ajana ayrı sağlayıcı ve model seçebilirsin. Codex, GitHub Copilot ve OpenRouter'da Orca içinden oturum açılır. Codex ve OpenAI için Codex CLI kurulu olmalıdır.
+- **Otomatik geçiş.** Bir bağlantının kullanım sınırı dolunca ajanları başka modele geçebilir ve iş sürer. Orca bunu sana bildirir.
+- **Göreve göre model.** Orkestratör, görevin modelini zorluğuna göre seçer. Seçimi plan kartında görür ve değiştirebilirsin.
+- **Projeyi çalıştırma.** Sol alttaki **Çalıştır** düğmesi projeni başlatır ve açman için bağlantı verir.
+- **Bütçe.** İş başına bütçe, orkestratörün ayarlarındadır. Tahminidir ve yalnızca API anahtarıyla yapılan harcamayı sayar.
+
+### İş akışı ve geçmiş
+
+Her görevi pano, liste veya zaman çizelgesinde izle. Serbest, Kanban veya Scrum çalışma biçimini seç. Eski işleri şemada yeniden oynatabilirsin. Bir görev başarısız olursa yöneticisi yeniden dener, daha güçlü model seçer veya görevi böler.
+
+![Görevleri durumlarına göre gösteren iş akışı panosu](docs/gorsel/is-akisi-tr.png)
+
+## Komut onaylamadan önce
+
+Onayladığın komut senin yetkinle çalışır, bu yüzden okumadan onaylama. Kontrol komutları ajanların yazdığı kodu da çalıştırır. Bu komutlar projeden bulunur ve ilk işte onayına sunulur, sohbetin altındaki **Kontroller** düğmesinden değiştirebilirsin.
+
+## Başlangıç
+
+Node.js 24 ve Git gerekir.
 
 ```powershell
 npm install
