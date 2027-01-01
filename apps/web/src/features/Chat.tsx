@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { isRunOver, tierModels, type Agent, type ApprovalDecision, type ApprovalView, type PlanPreview, type Project, type Tier } from '@orca/shared';
+import { isRunOver, tierModels, type Agent, type ApprovalDecision, type ApprovalView, type GitPlace, type PlanPreview, type Project, type Tier } from '@orca/shared';
 import { api } from '../api.ts';
 import { Icon } from '../icons.tsx';
 import { act, useStore } from '../store/workspace.ts';
@@ -96,6 +96,10 @@ function useSetup(projectId: string, agents: Agent[], sample: boolean) {
   const worker = workers.find((a) => a.id === chosen) ?? agents.find((a) => a.kind === 'orchestrator');
   const needsGit = !!git && !git.branch;
   const ready = sample || (!!git && !needsGit && !!worker && canWork(worker) && (!git.dirty || allowDirty));
+  const setupGit = (place: GitPlace) => void act(async () => {
+    await api.setupGit(projectId, place);
+    await client.invalidateQueries({ queryKey: ['git', projectId] });
+  });
   const bar = !sample && (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-4 pt-2 text-xs">
       <label className="flex items-center gap-2 text-soft">{tr.worker}
@@ -107,11 +111,14 @@ function useSetup(projectId: string, agents: Agent[], sample: boolean) {
       <ChecksButton projectId={projectId} label={tr.checks} className="text-soft underline hover:text-ink" />
       {worker && connections.length > 0 && !canWork(worker) && <span className="text-revise">{tr.workerCannot}</span>}
       {needsGit && (
-        <span className="flex items-center gap-2 text-revise">{git.repo ? tr.noCommit : tr.noGit}
-          <button type="button" className="btn" onClick={() => void act(async () => {
-            await api.initGit(projectId);
-            await client.invalidateQueries({ queryKey: ['git', projectId] });
-          })}>{tr.initGit}</button>
+        <span className="flex flex-wrap items-center gap-2 text-revise">{git.repo ? tr.noCommit : tr.noGit}
+          <button type="button" className="btn" title={tr.skipGitHint} onClick={() => setupGit('orca')}>{tr.skipGit}</button>
+          <button type="button" className="btn" onClick={() => setupGit('project')}>{tr.initGit}</button>
+        </span>
+      )}
+      {git?.hidden && (
+        <span className="flex flex-wrap items-center gap-2 text-soft" title={tr.skipGitHint}>{tr.gitSkipped}
+          <button type="button" className="underline hover:text-ink" onClick={() => setupGit('project')}>{tr.useGit}</button>
         </span>
       )}
       {!!git?.branch && git.dirty > 0 && (

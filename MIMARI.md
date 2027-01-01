@@ -390,7 +390,7 @@ flowchart BT
 
 - Kullanıcının çalışma dizinine son onaya kadar dokunulmaz.
 - Commit edilmemiş değişiklik varsa kullanıcı uyarılır, çünkü bunlar worktree'lere gelmez. Seçenekler: önce commit'le veya son commit'ten devam et. Otomatik stash yapılmaz.
-- Klasör git deposu değilse `git init` ve ilk commit için izin istenir. `.gitignore` yoksa önce önerilir.
+- Klasör git deposu değilse veya commit'i yoksa kullanıcı seçer: projede `git init` ve ilk commit (`.gitignore` yoksa eklenir) ya da git'siz devam. Git'siz projede takip deposu veri klasöründedir (`takip/<projeId>`), projeye `.git` eklenmez. Projenin hali iş başlarken ve aktarmadan önce bu depoya kaydedilir. Bağımlılık klasörleri ve `.env` gibi gizli dosyalar kaydedilmez. Süren iş varken seçim değişmez.
 - `node_modules` ve `.env` worktree'ye gelmez. Proje ayarında bir hazırlık komutu (ör. `npm ci`) tanımlanır. `.env` kopyalamak açık izin gerektirir.
 - Uzak depoya asla otomatik push yapılmaz.
 
@@ -689,7 +689,7 @@ Kimlik sadedir: nötr zemin, tek vurgu rengi olarak camgöbeği (ana düğme, se
 | `PUT /api/agents/:id/model` | Ajanın bağlantısı ve modeli |
 | `GET /api/connections/:id/models` | Bağlantının erişebildiği modeller |
 | `GET/POST/DELETE /api/connections/:id/login` | Codex, Copilot veya OpenRouter (`openrouter` kimliğiyle) girişinin durumu, başlatılması ve iptali |
-| `GET/POST /api/projects/:id/git` | Git durumu, kullanıcı isteğiyle depo ve ilk commit |
+| `GET/POST /api/projects/:id/git` | Git durumu, takibin yeri (`place`: `project` veya `orca`) |
 | `GET/PUT /api/projects/:id/checks` | Kayıtlı ve algılanan kalite kontrolleri |
 | `GET/POST/DELETE /api/projects/:id/launch` | Projenin çalışma durumu, başlatılması ve durdurulması |
 | `GET /api/runs/:id/diff` | Onay bekleyen değişiklikler |

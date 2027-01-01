@@ -56,7 +56,7 @@ Onayladığın komut senin yetkinle çalışır, bu yüzden okumadan onaylama. K
 
 ## Başlangıç
 
-Node.js 24 ve Git gerekir.
+Bilgisayarında Node.js 24 ve Git kurulu olmalı. GitHub hesabı gerekmez, projenin git deposu olması da şart değil.
 
 ```powershell
 npm install

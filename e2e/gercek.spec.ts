@@ -15,10 +15,15 @@ test('gerçek projede iş: git hazırlığı, izin, inceleme, düzeltme ve aktar
   await page.getByRole('button', { name: 'Bu klasörü aç' }).click();
   const chat = page.getByRole('region', { name: 'Orkestratör sohbeti' });
   const input = chat.getByRole('textbox');
-  await expect(chat.getByText('git gerekli')).toBeVisible();
+  await expect(chat.getByText('Bu projede git yok')).toBeVisible();
   await expect(input).toBeDisabled();
   await page.screenshot({ path: info.outputPath('hazirlik.png') });
-  await chat.getByRole('button', { name: 'Git’i hazırla' }).click();
+  await chat.getByRole('button', { name: 'Git’siz devam et' }).click();
+  await expect(chat.getByText('Git’siz çalışıyor')).toBeVisible();
+  await expect(input).toBeEnabled();
+  await page.screenshot({ path: info.outputPath('gitsiz.png') });
+  await chat.getByRole('button', { name: 'Git’e geç' }).click();
+  await expect(chat.getByText('Git’siz çalışıyor')).toBeHidden();
   await chat.getByLabel('İşi yapacak').selectOption('Backend Geliştirici');
   await input.fill('birinci');
   await chat.getByRole('button', { name: 'Gönder' }).click();

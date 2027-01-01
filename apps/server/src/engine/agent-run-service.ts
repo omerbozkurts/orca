@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
-import { basename, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import {
   canLead, isBlocking, isRunOver, isSubscription, isTaskOver, type Agent, type ApprovalDecision, type ApprovalKind, type CheckResult, type Checks, type Connection, type ConnectionProvider,
-  type Finding, type HandoffKind, LEVEL_TIER, MAX_DEPTH, type ModelOption, type PlanPreview, type ProjectChecks, type QualityReport, type Role, type RunDiff, type Settings, type Tier, tierModels, tx,
+  type Finding, type GitPlace, type HandoffKind, LEVEL_TIER, MAX_DEPTH, type ModelOption, type PlanPreview, type ProjectChecks, type QualityReport, type Role, type RunDiff, type Settings, type Tier, tierModels, tx,
 } from '@orca/shared';
 import { z } from 'zod';
 import { assign, ModelPool, fitting, type Need, type Supply } from '../connections/pool.ts';
@@ -13,8 +13,8 @@ import { AppError, conflict, notFound } from '../errors.ts';
 import type { EventBus } from '../events/bus.ts';
 import { toPosix } from '../files/project-files.ts';
 import {
-  abortMerge, addTaskWorktree, addWorktree, branchOf, checkoutAt, cleanRun, commitAll, conflictMarkers, diff, finishMerge, gitState,
-  headOf, manifestKey, mergeInto, mergeRun, modified, removeWorktree, restore, unmergedBranches, untracked,
+  abortMerge, addTaskWorktree, addWorktree, branchOf, checkoutAt, cleanRun, commitAll, conflictMarkers, diff, finishMerge, gitInit, gitState,
+  headOf, leaveHidden, linkHidden, manifestKey, mergeInto, mergeRun, modified, removeWorktree, restore, saveHidden, unmergedBranches, untracked, useHidden,
 } from '../git/git.ts';
 import { agentRecord } from '../org/agent-files.ts';
 import { hire, newAgent } from '../org/demo.ts';
@@ -126,6 +126,7 @@ export class AgentRunService extends RunBase {
   }
 
   recover() {
+    for (const p of this.repo.projects()) linkHidden(p.path, this.#store(p.id));
     for (const run of this.repo.openRuns()) {
       if (run.mode !== 'agent') continue;
       const until = this.repo.lastEventAt(run.id);
@@ -140,6 +141,25 @@ export class AgentRunService extends RunBase {
   async stop() {
     this.#closed = true;
     await Promise.all([...this.#jobs.keys()].map((id) => this.#halt(id)));
+  }
+
+  #store(projectId: string) {
+    return join(dirname(this.#options.worktrees), 'takip', projectId);
+  }
+
+  /** Takibin yeri süren işin altından değiştirilmez. */
+  setupGit(projectId: string, place: GitPlace) {
+    return this.#exclusive(projectId, async () => {
+      const root = this.repo.project(projectId)!.path;
+      if (this.repo.openRun(projectId)) throw conflict(tx('Bu projede süren bir iş var. Önce işi bitir veya iptal et.', 'This project has a run in progress. Finish or cancel it first.'));
+      const git = await gitState(root);
+      if (place === 'orca') {
+        if (!git.branch) await useHidden(root, this.#store(projectId));
+        return;
+      }
+      if (git.hidden) await leaveHidden(root, this.#store(projectId));
+      await gitInit(root);
+    });
   }
 
   /** Süren işte dosyalar ajanın çalışma kopyasından gösterilir. */
@@ -161,6 +181,7 @@ export class AgentRunService extends RunBase {
       if (!git.repo || !git.branch) throw conflict(tx('Proje, en az bir commit’i olan bir git deposu olmalı', 'The project must be a git repository with at least one commit'));
       if (git.dirty && !allowDirty) throw conflict(tx(`${git.dirty} dosyada commit edilmemiş değişiklik var`, `There are uncommitted changes in ${git.dirty} ${git.dirty === 1 ? 'file' : 'files'}`));
 
+      await saveHidden(project.path);
       const id = randomUUID();
       const tree = await addWorktree(project.path, this.#options.worktrees, id);
       this.bus.transaction(() => {
@@ -209,6 +230,8 @@ export class AgentRunService extends RunBase {
       if (isRunOver(run.status)) throw conflict(tx('İş zaten bitti', 'The run has already finished'));
       await this.#halt(id);
       const root = this.repo.project(run.projectId)!.path;
+      const { hidden } = await gitState(root).catch(() => ({ hidden: false }));
+      const place = hidden ? ` (${this.#store(run.projectId)})` : '';
       // Yarım iş kaybolmasın diye dallarda bırakılır.
       const trees = new Map([[run.worktree, [] as string[]], ...this.repo.openTasks(id).map((t) => [t.worktree, t.output?.prepared?.artifacts ?? []] as const)]);
       for (const [tree, artifacts] of trees) {
@@ -226,7 +249,7 @@ export class AgentRunService extends RunBase {
         for (const t of this.repo.openTasks(id)) this.move(run, t.id, 'cancel');
         this.say(run, 'orchestrator', kept?.length === 0
           ? tx('İş iptal edildi, projen değişmedi.', 'The run was cancelled, your project did not change.')
-          : tx(`İş iptal edildi, projen değişmedi. Yapılan değişiklikler şu dallarda duruyor: ${kept?.join(', ') ?? `orca/${id.slice(0, 8)}/…`}`, `The run was cancelled, your project did not change. The work done so far is kept in these branches: ${kept?.join(', ') ?? `orca/${id.slice(0, 8)}/…`}`));
+          : tx(`İş iptal edildi, projen değişmedi. Yapılan değişiklikler şu dallarda duruyor: ${kept?.join(', ') ?? `orca/${id.slice(0, 8)}/…`}${place}`, `The run was cancelled, your project did not change. The work done so far is kept in these branches: ${kept?.join(', ') ?? `orca/${id.slice(0, 8)}/…`}${place}`));
         this.setStatus(id, 'cancelled');
       });
       // Dallar okunamadıysa hiçbiri silinmez.
@@ -303,11 +326,12 @@ export class AgentRunService extends RunBase {
     }
     await this.#exclusive(run.id, async () => {
       const root = this.repo.project(run.projectId)!.path;
+      const { hidden } = await gitState(root);
       await mergeRun(root, run.baseBranch!, run.id, `Orca: ${run.request.split('\n')[0]!.slice(0, 68)}`);
       this.bus.transaction(() => {
         this.#settle(run, approvalId, decision);
         this.move(run, task.id, 'accept');
-        this.say(run, 'orchestrator', tx(`Değişiklikler "${run.baseBranch}" dalına aktarıldı. Uzak depoya gönderilmedi.`, `The changes were applied to the "${run.baseBranch}" branch. Nothing was pushed to the remote.`));
+        this.say(run, 'orchestrator', hidden ? tx('Değişiklikler projene aktarıldı.', 'The changes were applied to your project.') : tx(`Değişiklikler "${run.baseBranch}" dalına aktarıldı. Uzak depoya gönderilmedi.`, `The changes were applied to the "${run.baseBranch}" branch. Nothing was pushed to the remote.`));
         this.setStatus(run.id, 'completed');
       });
       await this.#cleanup(run, []);

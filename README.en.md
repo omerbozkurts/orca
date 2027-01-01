@@ -57,7 +57,7 @@ Commands you approve run with your own permissions, so read them first. Check co
 
 ## Getting started
 
-You need Node.js 24 and Git.
+You need Node.js 24 and Git installed. A GitHub account is not required, and your project does not have to be a git repository.
 
 ```powershell
 npm install

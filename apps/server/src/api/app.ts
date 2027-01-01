@@ -8,7 +8,7 @@ import Fastify from 'fastify';
 import { z } from 'zod';
 import {
   AgentModel, TestConnectionBody, ApplyTemplateBody, ApprovalBody, Checks, ContextPatch, CreateAgentBody, CreateConnectionBody, CreateDepartmentBody,
-  CreateRoleBody, CreateRunBody, DEFAULT_WIP, LaunchBody, MessageBody, OpenProjectBody, SaveTemplateBody, Settings, UpdateAgentBody, UpdateDepartmentBody, UpdateProjectBody, UpdateRoleBody,
+  CreateRoleBody, CreateRunBody, DEFAULT_WIP, LaunchBody, MessageBody, OpenProjectBody, SetupGitBody, SaveTemplateBody, Settings, UpdateAgentBody, UpdateDepartmentBody, UpdateProjectBody, UpdateRoleBody,
   UpdateConnectionBody, type AgentRecord, type Connection, type FileChange, type OrcaEvent, type Project, type RunHistory, type ServerMessage, type Workspace, lang, setLang, tx,
 } from '@orca/shared';
 import type { SecretStore } from '../connections/secrets.ts';
@@ -33,7 +33,7 @@ import { claudeAdapter } from '../providers/claude/adapter.ts';
 import { codexAdapter } from '../providers/codex/adapter.ts';
 import { copilotAdapter } from '../providers/copilot/adapter.ts';
 import { copilotRuntime } from '../providers/copilot/client.ts';
-import { gitInit, gitState } from '../git/git.ts';
+import { gitState } from '../git/git.ts';
 import { installGuard } from '../security/guard.ts';
 
 interface Services { org: OrgService; connections: ConnectionService; repo: Repository; bus: EventBus; contexts: ContextService; runs: RunService; agentRuns: AgentRunService }
@@ -133,7 +133,7 @@ export async function buildApp(options: AppOptions) {
   };
   app.get('/api/projects/:id/git', (req) => gitState(projectOf(req.params).path));
   app.post('/api/projects/:id/git', async (req, reply) => {
-    await gitInit(projectOf(req.params).path);
+    await agentRuns.setupGit(projectOf(req.params).id, SetupGitBody.parse(req.body).place);
     return reply.code(204).send();
   });
   app.get('/api/projects/:id/files', (req) => listFiles(viewRoot(req.params), PathQuery.parse(req.query).path));

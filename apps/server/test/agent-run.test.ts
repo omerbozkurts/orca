@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { gitInit, gitState } from '../src/git/git.ts';
@@ -99,7 +99,68 @@ describe('gerçek ajan', () => {
     await app.orca.agentRuns.cancel(id);
     const plain = join(dirname(dir.path), 'gitsiz');
     mkdirSync(plain);
-    expect(await gitState(plain)).toEqual({ repo: false, branch: null, dirty: 0 });
+    expect(await gitState(plain)).toEqual({ repo: false, hidden: false, branch: null, dirty: 0 });
+  });
+
+  it('git istenmeyen projede çalışır, projeye git eklemez', async () => {
+    const plain = join(dirname(root), 'gitsiz ğü');
+    mkdirSync(plain);
+    const at = (path: string) => join(plain, path);
+    writeFileSync(at('baslik.txt'), 'eski\r\n');
+    writeFileSync(at('.env'), 'GIZLI=1\n');
+    app.orca.repo.insertProject({ id: 'gitsiz', name: 'Gitsiz', path: plain, sample: false });
+    seedTeam(app.orca.repo, 'gitsiz');
+    const runs = () => app.orca.agentRuns;
+    const begin = () => runs().create('gitsiz', 'Başlık', agentId('gitsiz', 'frontend'), false);
+    const final = () => until(() => viewOf(app, 'gitsiz').approvals.find((a) => a.kind === 'final'));
+    await expect(begin()).rejects.toThrow('git deposu');
+    await runs().setupGit('gitsiz', 'orca');
+    expect(await gitState(plain)).toEqual({ repo: true, hidden: true, branch: 'main', dirty: 0 });
+
+    // Kullanıcının kaydetmediği hali de ajana gider, gizli dosya gitmez.
+    writeFileSync(at('not.txt'), 'taslak\r\n');
+    const first = await begin();
+    const approval = await final();
+    expect(readFileSync(join(requests[0]!.cwd, 'not.txt'), 'utf8')).toBe('taslak\r\n');
+    expect(existsSync(join(requests[0]!.cwd, '.env'))).toBe(false);
+    expect((await runs().diff(first)).files.map((f) => f.path)).toEqual(['baslik.txt']);
+    await expect(runs().setupGit('gitsiz', 'project')).rejects.toThrow('süren bir iş');
+    writeFileSync(at('not.txt'), 'taslak 2\r\n');
+    await runs().resolveApproval(approval.approvalId, 'approved');
+    expect(readFileSync(at('baslik.txt'), 'utf8')).toBe('yeni\n');
+    expect(readFileSync(at('not.txt'), 'utf8')).toBe('taslak 2\r\n');
+    expect(readdirSync(plain).sort()).toEqual(['.env', 'baslik.txt', 'not.txt']);
+
+    // Yeniden açılışta bağ korunur, çakışmada dosya ezilmez.
+    await app.close();
+    app = await start(dir.path, 10_000, adapter);
+    script = async function* (req) { yield* write(req, 'baslik.txt', 'ajan\n'); yield done('Bitti'); };
+    const second = await begin();
+    const clash = await final();
+    writeFileSync(at('baslik.txt'), 'kullanıcı\n');
+    await expect(runs().resolveApproval(clash.approvalId, 'approved')).rejects.toThrow('çakışma');
+    expect(readFileSync(at('baslik.txt'), 'utf8')).toBe('kullanıcı\n');
+    await runs().cancel(second);
+    expect(viewOf(app, 'gitsiz').messages.at(-1)?.content).toContain('takip');
+
+    await runs().setupGit('gitsiz', 'project');
+    expect(await gitState(plain)).toMatchObject({ repo: true, hidden: false, dirty: 0 });
+    expect(existsSync(at('.git'))).toBe(true);
+  });
+
+  it('commit’siz depoda da git’siz çalışılır, projenin deposuna dokunulmaz', async () => {
+    const empty = join(dirname(root), 'bos depo');
+    mkdirSync(empty);
+    execFileSync('git', ['init'], { cwd: empty });
+    writeFileSync(join(empty, 'a.txt'), 'a\n');
+    app.orca.repo.insertProject({ id: 'bos', name: 'Boş', path: empty, sample: false });
+    seedTeam(app.orca.repo, 'bos');
+    await app.orca.agentRuns.setupGit('bos', 'orca');
+    await app.orca.agentRuns.create('bos', 'Başlık', agentId('bos', 'frontend'), false);
+    const approval = await until(() => viewOf(app, 'bos').approvals.find((a) => a.kind === 'final'));
+    await app.orca.agentRuns.resolveApproval(approval.approvalId, 'approved');
+    expect(readFileSync(join(empty, 'baslik.txt'), 'utf8')).toBe('yeni\n');
+    expect(execFileSync('git', ['for-each-ref'], { cwd: empty, encoding: 'utf8' })).toBe('');
   });
 
   it('çakışmada projeye dokunmaz', async () => {

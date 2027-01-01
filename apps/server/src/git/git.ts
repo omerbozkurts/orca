@@ -9,11 +9,15 @@ import { AppError, conflict } from '../errors.ts';
 const MAX_PATCH = 1024 * 1024;
 const IDENTITY = ['-c', 'user.name=Orca', '-c', 'user.email=orca@localhost'];
 
+/** Git istenmeyen projelerin takip deposu: proje klasörü -> Orca'nın veri klasöründeki git klasörü. */
+const hidden = new Map<string, string>();
+
 interface Result { code: number; out: string; err: string }
 
 function exec(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<Result> {
+  const store = hidden.get(cwd);
   return new Promise((resolve, reject) => {
-    execFile('git', ['-c', 'core.longpaths=true', '-c', 'core.quotepath=off', ...args], {
+    execFile('git', ['-c', 'core.longpaths=true', '-c', 'core.quotepath=off', ...(store ? [`--git-dir=${store}`, `--work-tree=${cwd}`] : []), ...args], {
       cwd, windowsHide: true, maxBuffer: 64 * 1024 * 1024,
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', ...env },
     }, (error, out, err) => {
@@ -76,7 +80,9 @@ async function gitWith(env: NodeJS.ProcessEnv | undefined, cwd: string, ...args:
 const isRepo = async (root: string) => (await run(root, ['rev-parse', '--is-inside-work-tree'])).out.trim() === 'true';
 
 export async function gitState(root: string): Promise<GitState> {
-  if (!(await isRepo(root))) return { repo: false, branch: null, dirty: 0 };
+  if (!(await isRepo(root))) return { repo: false, hidden: false, branch: null, dirty: 0 };
+  // Değişiklikler iş başlarken kendiliğinden kaydedilir, kullanıcının yapacağı bir şey yoktur.
+  if (hidden.has(root)) return { repo: true, hidden: true, branch: HIDDEN_BRANCH, dirty: 0 };
   // Aktarma sürerken Windows'ta HEAD bir an okunamayabilir, "commit yok" demeden önce yeniden bakılır.
   const readHead = async () => {
     for (let i = 0; ; i++) {
@@ -92,22 +98,71 @@ export async function gitState(root: string): Promise<GitState> {
   ]);
   return {
     repo: true,
+    hidden: false,
     branch: head.code === 0 && branch.code === 0 ? branch.out.trim() : null,
     dirty: status.out.split('\n').filter(Boolean).length,
   };
 }
+
+const IGNORE = 'node_modules/\ndist/\nbuild/\n.venv/\n__pycache__/\n.env\n.env.*\n!.env.example\n*.pem\n*.key\n';
 
 /** Kullanıcı istediğinde depo kurar ve ilk commit'i atar. */
 export async function gitInit(root: string) {
   if (!(await isRepo(root))) await git(root, 'init');
   const ignore = join(root, '.gitignore');
   if (!existsSync(ignore)) {
-    await writeFile(ignore, 'node_modules/\ndist/\nbuild/\n.venv/\n__pycache__/\n.env\n.env.*\n!.env.example\n*.pem\n*.key\n');
+    await writeFile(ignore, IGNORE);
   }
   const [head, env, who] = await Promise.all([run(root, ['rev-parse', '--verify', 'HEAD']), safeGitEnv(root), identity(root)]);
   if (head.code === 0) return;
   await gitWith(env, root, 'add', '-A', '--', '.');
   await gitWith(env, root, ...who, 'commit', '--allow-empty', '-m', tx('İlk commit', 'Initial commit'));
+}
+
+const HIDDEN_BRANCH = 'main';
+/** Takip deposunun kullanımda olduğunu gösterir. Silinince depo ve içindeki yarım işler kalır. */
+const MARK = 'orca-kullanimda';
+
+/** Sunucu açılırken, takibi Orca'da duran projeyi deposuna bağlar. */
+export function linkHidden(root: string, store: string) {
+  if (existsSync(join(store, MARK))) hidden.set(root, store);
+}
+
+/** Projeye dosya eklemeden takip deposunu kurar. */
+export async function useHidden(root: string, store: string) {
+  if (!existsSync(join(store, 'HEAD'))) {
+    await mkdir(store, { recursive: true });
+    await git(store, 'init', '--bare');
+    await git(store, 'symbolic-ref', 'HEAD', `refs/heads/${HIDDEN_BRANCH}`);
+  }
+  // Dosyalar satır sonlarına dokunulmadan saklanır, kullanıcının imza ayarı bu depoda geçmez.
+  for (const [key, value] of [['core.bare', 'false'], ['core.autocrlf', 'false'], ['core.safecrlf', 'false'], ['commit.gpgsign', 'false']] as const) {
+    await git(store, 'config', '--file', join(store, 'config'), key, value);
+  }
+  await mkdir(join(store, 'info'), { recursive: true });
+  await writeFile(join(store, 'info', 'exclude'), `${IGNORE}.next/\nvenv/\n.gradle/\n.vs/\n.cache/\n`);
+  hidden.set(root, store);
+  try {
+    await saveHidden(root);
+    await writeFile(join(store, MARK), '');
+  } catch (error) {
+    hidden.delete(root);
+    throw error;
+  }
+}
+
+export async function leaveHidden(root: string, store: string) {
+  await rm(join(store, MARK), { force: true });
+  hidden.delete(root);
+}
+
+/** Takip Orca'daysa projenin o anki hali kaydedilir. Projenin kendi deposuna commit atılmaz. */
+export async function saveHidden(root: string) {
+  if (!hidden.has(root)) return;
+  await git(root, 'add', '-A', '--', '.');
+  const head = await run(root, ['rev-parse', '--verify', '-q', 'HEAD']);
+  if (head.code === 0 && (await run(root, ['diff', '--cached', '--quiet'])).code === 0) return;
+  await git(root, ...IDENTITY, 'commit', '--no-verify', '--allow-empty', '-m', tx('Projenin hali', 'Project state'));
 }
 
 /** Kullanıcının kendi kimliği varsa o kullanılır. */
@@ -251,11 +306,12 @@ export async function diff(root: string, baseCommit: string, ref: string): Promi
 
 /** Çakışma, kullanıcının çalışma dizinine dokunmadan önce denenir. */
 export async function mergeRun(root: string, baseBranch: string, runId: string, message: string) {
+  await saveHidden(root);
   const branch = branchOf(runId);
   const current = (await run(root, ['symbolic-ref', '--short', '-q', 'HEAD'])).out.trim();
   if (current !== baseBranch) throw conflict(tx(`İş "${baseBranch}" dalından başladı, şu an "${current || 'dalsız commit'}" açık. O dala dönüp yeniden dene.`, `The run started from "${baseBranch}", but "${current || 'a detached commit'}" is checked out now. Switch back to that branch and try again.`));
   const trial = await run(root, ['merge-tree', '--write-tree', '--name-only', 'HEAD', branch]);
-  if (trial.code !== 0) throw conflict(tx('Bu arada projede yaptığın commit’lerle çakışma var. Sohbetten ajana düzeltmesini söyleyebilir veya işi iptal edebilirsin.', 'This conflicts with commits you made in the project meanwhile. Ask the agent in chat to fix it, or cancel the run.'));
+  if (trial.code !== 0) throw conflict(tx('Bu arada projede yaptığın değişikliklerle çakışma var. Sohbetten ajana düzeltmesini söyleyebilir veya işi iptal edebilirsin.', 'This conflicts with changes you made in the project meanwhile. Ask the agent in chat to fix it, or cancel the run.'));
   const merged = await run(root, [...(await identity(root)), 'merge', '--no-ff', '--no-verify', '-m', message, branch]);
   if (merged.code === 0) return;
   await run(root, ['merge', '--abort']);

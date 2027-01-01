@@ -115,6 +115,11 @@ function WorkspaceView({ workspace }: { workspace: Workspace }) {
     void client.invalidateQueries({ queryKey: ['launch', project.id] });
     // Süren işte dosyalar ajanın kopyasından gelir, bu yüzden ajanın her yazması da yeniler.
   }, [client, files, aiFiles, status, project.id]);
+  // Sunucu kapalıyken başarısız olan istekler bağlantı gelince yenilenir.
+  const online = useStore((s) => s.connected);
+  useEffect(() => {
+    if (online) void client.refetchQueries({ type: 'active', predicate: (q) => q.state.status === 'error' || q.state.fetchFailureCount > 0 });
+  }, [client, online]);
   useEffect(() => {
     if (orgSeq) void client.invalidateQueries({ queryKey: ['workspace', project.id] });
   }, [client, orgSeq, project.id]);

@@ -1,6 +1,6 @@
 import type {
   AgentModel, AgentRecord, ApprovalDecision, Connection, ConnectionTest, ContextPatch, CreateAgentBody, CreateConnectionInput, CreateDepartmentBody, CreateRoleBody,
-  DirectoryListing, FileContent, FileEntry, LoginStatus, ModelOption, RunHistory, RunSummary, Settings, Checks, GitState, LaunchState, Project, ProjectChecks, Role, RunDiff, Template, Tier, UpdateAgentBody, UpdateConnectionBody, UpdateProjectBody,
+  DirectoryListing, FileContent, FileEntry, LoginStatus, ModelOption, RunHistory, RunSummary, Settings, Checks, GitPlace, GitState, LaunchState, Project, ProjectChecks, Role, RunDiff, Template, Tier, UpdateAgentBody, UpdateConnectionBody, UpdateProjectBody,
   UpdateDepartmentBody, UpdateRoleBody, Workspace,
 } from '@orca/shared';
 import { tr } from './tr.ts';
@@ -55,7 +55,7 @@ export const api = {
   cancelLogin: (id: string) => request('DELETE', `/connections/${e(id)}/login`),
   testModel: (id: string, model: string) => request<ConnectionTest>('POST', `/connections/${e(id)}/test`, { model }),
   git: (id: string) => request<GitState>('GET', `/projects/${e(id)}/git`),
-  initGit: (id: string) => request('POST', `/projects/${e(id)}/git`),
+  setupGit: (id: string, place: GitPlace) => request('POST', `/projects/${e(id)}/git`, { place }),
   checks: (id: string) => request<ProjectChecks>('GET', `/projects/${e(id)}/checks`),
   saveChecks: (id: string, body: Checks) => request('PUT', `/projects/${e(id)}/checks`, body),
   launch: (id: string) => request<LaunchState>('GET', `/projects/${e(id)}/launch`),

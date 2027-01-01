@@ -63,6 +63,9 @@ export const CreateRunBody = z.strictObject({
   /** Commit edilmemiş değişiklikler varken son commit'ten başlamayı kabul eder. */
   allowDirty: z.boolean().default(false),
 });
+/** `project`: depo projede kurulur. `orca`: projeye git eklenmez, takip deposu Orca'nın veri klasöründe durur. */
+export const SetupGitBody = z.strictObject({ place: z.enum(['project', 'orca']) });
+export type GitPlace = z.infer<typeof SetupGitBody>['place'];
 export const OpenProjectBody = z.strictObject({ path: z.string().trim().min(1).max(1000) });
 export const MessageBody = z.strictObject({ content: z.string().trim().min(1).max(4000) });
 export const ApprovalBody = z.strictObject({

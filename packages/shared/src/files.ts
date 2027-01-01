@@ -16,6 +16,8 @@ export interface DirectoryListing {
 
 export interface GitState {
   repo: boolean;
+  /** Takip deposu projede değil, Orca'nın veri klasöründedir. */
+  hidden: boolean;
   /** Commit yoksa veya HEAD bir dalda değilse null. */
   branch: string | null;
   /** Commit edilmemiş dosya sayısı. */
